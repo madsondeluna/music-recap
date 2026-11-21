@@ -1,11 +1,5 @@
 # music-recap
 
-Madson A. de Luna-Aragão
-Programa Interunidades de Pós-Graduação em Bioinformática, Universidade Federal de Minas Gerais (UFMG), Brasil
-Centre National de la Recherche Scientifique (CNRS), Institut de Biologie et Chimie des Protéines (IBCP), Lyon, França
-[madsondeluna@gmail.com](mailto:madsondeluna@gmail.com) · [madsondeluna.com](https://madsondeluna.com) · [GitHub](https://github.com/madsondeluna) · [LinkedIn](https://www.linkedin.com/in/madsonaragao/)
-Source: [github.com/madsondeluna/music-recap](https://github.com/madsondeluna/music-recap)
-
 Command line tool that builds a listening summary card from the Apple Music library (Music.app on macOS): top albums, top artists and the top genre over a chosen period, in a Liquid Glass style with dark and light themes, or as a plain borderless cover grid.
 
 <p align="center">
