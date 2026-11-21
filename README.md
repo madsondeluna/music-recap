@@ -66,12 +66,13 @@ Music.app exposes only the cumulative `played count` and the last `played date` 
 | :--- | :--- |
 | Snapshot | TSV in `~/.album_grid/snapshots/snapshot_<YYYYmmddTHHMMSS>.tsv`: persistent ID, artist, album, track, played count, played date, genre |
 | Pair selection | snapshots `(base, head)`, base older, minimising distance of base to period start plus head to period end |
-| Coverage check | base or head more than 1 day from its period edge: error, unless `--partial` |
+| Coverage check | base or head more than 1 day from its period edge: fallback below, else error unless `--partial` |
+| Fallback | period ends at the latest snapshot: tracks whose last `played date` falls in the period, one each; albums ranked by distinct tracks played, no play counts |
 | Delta | `head - base` per persistent ID; track absent from base counts in full; negative delta counts as 0 |
 | `--range all` | cumulative counts of the latest snapshot; one snapshot is enough |
 | Fewer than 2 snapshots | error with instructions |
 
-A ranking over the last N days needs a snapshot from N days ago. Run `album_grid snapshot` daily (launchd or cron) to keep any period available.
+Exact play counts over the last N days need a snapshot from N days ago; until then the fallback applies. Run `album_grid snapshot` daily (launchd or cron) to keep any period available.
 
 ## Aggregation
 

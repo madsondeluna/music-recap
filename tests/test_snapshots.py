@@ -91,7 +91,8 @@ def test_select_pair_not_enough(n):
 
 def test_records_for_range_all_uses_single_snapshot(tmp_path):
     write(tmp_path, datetime(2026, 1, 1, tzinfo=TZ), [row("a", 7), row("b", 0)])
-    recs, note = music.records_for_range(tmp_path, None, datetime(2026, 1, 2, tzinfo=TZ))
+    recs, note, exact = music.records_for_range(tmp_path, None, datetime(2026, 1, 2, tzinfo=TZ))
+    assert exact
     assert [(r.track_id, r.plays) for r in recs] == [("a", 7)]
     assert "cumulative" in note
 
@@ -99,9 +100,10 @@ def test_records_for_range_all_uses_single_snapshot(tmp_path):
 def test_records_for_range_diff(tmp_path):
     write(tmp_path, datetime(2026, 1, 1, tzinfo=TZ), [row("a", 1)])
     write(tmp_path, datetime(2026, 1, 8, tzinfo=TZ), [row("a", 6), row("b", 2)])
-    recs, note = music.records_for_range(
+    recs, note, exact = music.records_for_range(
         tmp_path, datetime(2026, 1, 1, tzinfo=TZ), datetime(2026, 1, 8, tzinfo=TZ)
     )
+    assert exact
     assert sorted((r.track_id, r.plays) for r in recs) == [("a", 5), ("b", 2)]
     assert "2026-01-01" in note and "2026-01-08" in note
 
@@ -144,11 +146,37 @@ def test_osascript_permission_error_is_readable(monkeypatch):
 
 
 def test_records_for_range_rejects_pair_far_from_period(tmp_path):
-    # Dois snapshots de hoje nao representam os ultimos 7 dias.
+    # Periodo que nao termina no snapshot mais recente: sem alternativa.
     write(tmp_path, datetime(2026, 1, 8, 9, tzinfo=TZ), [row("a", 1)])
     write(tmp_path, datetime(2026, 1, 8, 10, tzinfo=TZ), [row("a", 2)])
-    start, end = datetime(2026, 1, 1, 10, tzinfo=TZ), datetime(2026, 1, 8, 10, tzinfo=TZ)
+    start, end = datetime(2026, 1, 20, tzinfo=TZ), datetime(2026, 1, 27, tzinfo=TZ)
     with pytest.raises(music.PartialCoverage, match="--partial"):
         music.records_for_range(tmp_path, start, end)
-    recs, _ = music.records_for_range(tmp_path, start, end, allow_partial=True)
-    assert [(r.track_id, r.plays) for r in recs] == [("a", 1)]
+    recs, _, exact = music.records_for_range(tmp_path, start, end, allow_partial=True)
+    assert [(r.track_id, r.plays) for r in recs] == [("a", 1)] and exact
+
+
+def test_fallback_to_last_played_date_when_period_ends_now(tmp_path):
+    # Dois snapshots de hoje nao cobrem 7 dias; a data da ultima
+    # reproducao diz quais faixas tocaram na semana.
+    in_week = int(datetime(2026, 1, 5, tzinfo=TZ).timestamp())
+    before = int(datetime(2025, 12, 1, tzinfo=TZ).timestamp())
+    rows = [row("a", 9, album="X", date=in_week), row("b", 3, album="X", date=in_week),
+            row("c", 50, album="Y", date=before), row("d", 0, album="Z", date=0)]
+    write(tmp_path, datetime(2026, 1, 8, 9, tzinfo=TZ), rows)
+    write(tmp_path, datetime(2026, 1, 8, 10, tzinfo=TZ), rows)
+    start, end = datetime(2026, 1, 1, 10, tzinfo=TZ), datetime(2026, 1, 8, 10, tzinfo=TZ)
+    recs, note, exact = music.records_for_range(tmp_path, start, end)
+    assert not exact and "distinct tracks" in note
+    assert sorted((r.track_id, r.plays) for r in recs) == [("a", 1), ("b", 1)]
+    stats = aggregate(recs, "tracks")
+    assert [(s.album, s.tracks) for s in stats] == [("X", 2)]
+
+
+def test_fallback_with_single_snapshot(tmp_path):
+    t = int(datetime(2026, 1, 7, tzinfo=TZ).timestamp())
+    write(tmp_path, datetime(2026, 1, 8, tzinfo=TZ), [row("a", 4, date=t)])
+    recs, _, exact = music.records_for_range(
+        tmp_path, datetime(2026, 1, 1, tzinfo=TZ), datetime(2026, 1, 8, tzinfo=TZ)
+    )
+    assert not exact and [r.track_id for r in recs] == ["a"]

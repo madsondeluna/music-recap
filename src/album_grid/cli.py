@@ -192,18 +192,19 @@ def _cut(text: str, width: int) -> str:
     return text if len(text) <= width else text[: width - 3] + "..."
 
 
-def print_table(stats: list[AlbumStat], sources: list[str], metric: str) -> None:
+def print_table(stats: list[AlbumStat], sources: list[str], metric: str, exact: bool = True) -> None:
     aw = min(32, max([6] + [len(s.artist) for s in stats]))
     bw = min(40, max([5] + [len(s.album) for s in stats]))
-    head = f"{'#':>3}  {'Artist':<{aw}}  {'Album':<{bw}}  {'Plays':>5}  {'Tracks':>6}  Cover"
+    plays_col = "Plays" if exact else "-"
+    head = f"{'#':>3}  {'Artist':<{aw}}  {'Album':<{bw}}  {plays_col:>5}  {'Tracks':>6}  Cover"
     print(head)
     print("-" * len(head))
     for i, (s, src) in enumerate(zip(stats, sources), 1):
         print(
             f"{i:>3}  {_cut(s.artist, aw):<{aw}}  {_cut(s.album, bw):<{bw}}  "
-            f"{s.plays:>5}  {s.tracks:>6}  {src}"
+            f"{(s.plays if exact else '-'):>5}  {s.tracks:>6}  {src}"
         )
-    print(f"\nranked by {metric}")
+    print(f"\nranked by {metric}" + ("" if exact else " played in the period (play counts not available yet)"))
 
 
 def cmd_grid(argv: list[str]) -> int:
@@ -227,15 +228,17 @@ def cmd_grid(argv: list[str]) -> int:
             print(f"warning: could not take a snapshot: {exc}", file=sys.stderr)
 
     try:
-        records, note = music.records_for_range(
+        records, note, exact = music.records_for_range(
             snapshots_dir(), trange.start, trange.end, allow_partial=args.partial
         )
     except (music.NotEnoughSnapshots, music.PartialCoverage) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"period {trange.label}: {note}", file=sys.stderr)
+    # Sem contagens exatas cada faixa vale 1: plays e tracks coincidem.
+    metric = args.metric if exact else "tracks"
 
-    stats = aggregate(records, args.metric)
+    stats = aggregate(records, metric)
     if not stats:
         print(f"error: no plays with album information in period {trange.label}", file=sys.stderr)
         return 1
@@ -292,7 +295,7 @@ def cmd_grid(argv: list[str]) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     image.save(out, "PNG", optimize=True)
 
-    print_table(top, [c.source for c in covers], args.metric)
+    print_table(top, [c.source for c in covers], metric, exact)
     print(f"\n{out.resolve()}  ({image.width}x{image.height})")
     if args.photos:
         try:

@@ -231,34 +231,72 @@ class PartialCoverage(MusicError):
     pass
 
 
+def played_in_period(head: dict[str, TrackRow], start: datetime, end: datetime) -> list[PlayRecord]:
+    """Faixas cuja ultima reproducao cai no periodo, uma vez cada.
+
+    Para um periodo que termina agora isso e exato quanto a QUAIS faixas
+    tocaram: se a ultima reproducao e posterior ao inicio, a faixa tocou no
+    periodo. O que se perde e QUANTAS vezes; o ranking vira faixas
+    distintas por album.
+    """
+    lo, hi = start.timestamp(), end.timestamp()
+    return [
+        PlayRecord(r.artist, r.album, r.track or pid, 1, r.played_date, track_id=pid, genre=r.genre)
+        for pid, r in head.items()
+        if r.played_date and lo <= r.played_date <= hi
+    ]
+
+
 def records_for_range(
     directory: Path, start: datetime | None, end: datetime, allow_partial: bool = False
-) -> tuple[list[PlayRecord], str]:
-    """Devolve (records, descricao do intervalo efetivamente coberto).
+) -> tuple[list[PlayRecord], str, bool]:
+    """Devolve (records, descricao do que foi coberto, contagem exata).
 
-    Se o par de snapshots fica a mais de um dia de alguma borda do periodo,
-    o ranking nao representa o periodo pedido: erro, a menos que
-    allow_partial seja verdadeiro (ai so avisa).
+    1. Par de snapshots a menos de um dia de cada borda: diff exato.
+    2. Sem esse par, e o periodo termina no snapshot mais recente: faixas
+       com ultima reproducao no periodo (exato = False, sem contagens).
+    3. Caso contrario erro, ou o par mais proximo com allow_partial.
     """
     snaps = list_snapshots(directory)
     if start is None and snaps:
         t, p = snaps[-1]
-        return absolute_counts(read_snapshot(p)), f"cumulative play counts as of {t:%Y-%m-%d %H:%M}"
-    (tb, pb), (th, ph) = select_pair(snaps, start, end)
-    note = f"snapshots {tb:%Y-%m-%d %H:%M} -> {th:%Y-%m-%d %H:%M}"
+        return absolute_counts(read_snapshot(p)), f"cumulative play counts as of {t:%Y-%m-%d %H:%M}", True
     tolerance = 86400
-    if (start is not None and abs((tb - start).total_seconds()) > tolerance) or abs(
-        (th - end).total_seconds()
-    ) > tolerance:
-        wanted = f"{start:%Y-%m-%d %H:%M} -> {end:%Y-%m-%d %H:%M}" if start else "all"
-        msg = f"the closest snapshot pair ({note}) does not match the period ({wanted})"
-        if not allow_partial:
-            raise PartialCoverage(
-                f"{msg}. Snapshots must exist near both ends of the period; "
-                "pass --partial to rank the snapshot pair anyway."
-            )
-        print(f"warning: {msg}; ranking the snapshot pair", file=sys.stderr)
-    return diff_snapshots(read_snapshot(pb), read_snapshot(ph)), note
+    pair = None
+    try:
+        pair = select_pair(snaps, start, end)
+    except NotEnoughSnapshots:
+        if not snaps:
+            raise
+    if pair is not None:
+        (tb, pb), (th, ph) = pair
+        note = f"snapshots {tb:%Y-%m-%d %H:%M} -> {th:%Y-%m-%d %H:%M}"
+        if abs((tb - start).total_seconds()) <= tolerance and abs((th - end).total_seconds()) <= tolerance:
+            return diff_snapshots(read_snapshot(pb), read_snapshot(ph)), note, True
+
+    latest_t, latest_p = snaps[-1]
+    if not allow_partial and abs((latest_t - end).total_seconds()) <= tolerance:
+        recs = played_in_period(read_snapshot(latest_p), start, end)
+        note = (
+            f"tracks last played since {start:%Y-%m-%d %H:%M} (no snapshot from the period start, "
+            "so no play counts; albums ranked by distinct tracks played)"
+        )
+        return recs, note, False
+
+    if pair is None:
+        raise NotEnoughSnapshots(
+            "a period ranking needs a snapshot near each end of the period. "
+            "Run 'album_grid snapshot' daily; --range all works with a single snapshot."
+        )
+    wanted = f"{start:%Y-%m-%d %H:%M} -> {end:%Y-%m-%d %H:%M}"
+    msg = f"the closest snapshot pair ({note}) does not match the period ({wanted})"
+    if not allow_partial:
+        raise PartialCoverage(
+            f"{msg}. Snapshots must exist near both ends of the period; "
+            "pass --partial to rank the snapshot pair anyway."
+        )
+    print(f"warning: {msg}; ranking the snapshot pair", file=sys.stderr)
+    return diff_snapshots(read_snapshot(pb), read_snapshot(ph)), note, True
 
 
 # capa embutida
