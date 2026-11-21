@@ -43,8 +43,8 @@ def fake_response():
 
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
-    # Nenhum teste toca ~/.album_grid.
-    monkeypatch.setenv("ALBUM_GRID_HOME", str(tmp_path / "home"))
+    # Nenhum teste toca ~/.music_recap.
+    monkeypatch.setenv("MUSIC_RECAP_HOME", str(tmp_path / "home"))
     return tmp_path / "home"
 
 
@@ -54,6 +54,6 @@ def dumps(obj):
 
 @pytest.fixture(autouse=True)
 def no_rate_limit(monkeypatch):
-    from album_grid import itunes
+    from music_recap import itunes
 
     monkeypatch.setattr(itunes.LIMITER, "min_interval", 0.0)

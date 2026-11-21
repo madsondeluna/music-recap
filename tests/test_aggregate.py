@@ -1,6 +1,6 @@
 import pytest
 
-from album_grid.aggregate import PlayRecord, aggregate
+from music_recap.aggregate import PlayRecord, aggregate
 
 
 def rec(artist, album, track, plays=1, ts=0, tid=""):

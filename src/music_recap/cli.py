@@ -1,4 +1,4 @@
-"""Ponto de entrada: album_grid [opcoes] e album_grid snapshot."""
+"""Ponto de entrada: music_recap [opcoes] e music_recap snapshot."""
 
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ TITLES = {
 
 
 def home_dir() -> Path:
-    # ALBUM_GRID_HOME permite isolar cache e snapshots (usado nos testes).
-    return Path(os.environ.get("ALBUM_GRID_HOME", Path.home() / ".album_grid"))
+    # MUSIC_RECAP_HOME permite isolar cache e snapshots (usado nos testes).
+    return Path(os.environ.get("MUSIC_RECAP_HOME", Path.home() / ".music_recap"))
 
 
 def snapshots_dir() -> Path:
@@ -133,9 +133,9 @@ def parse_tile(value: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="album_grid",
+        prog="music_recap",
         description="Cover collage of your most played Apple Music albums.",
-        epilog="Subcommand: 'album_grid snapshot' records the current play counts.",
+        epilog="Subcommand: 'music_recap snapshot' records the current play counts.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--range", dest="range_str", metavar="RANGE",
@@ -170,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def build_snapshot_parser() -> argparse.ArgumentParser:
     return argparse.ArgumentParser(
-        prog="album_grid snapshot",
+        prog="music_recap snapshot",
         description=f"Write the Music.app play counts to {snapshots_dir()}/snapshot_<time>.tsv",
     )
 

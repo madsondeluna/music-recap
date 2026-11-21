@@ -1,6 +1,6 @@
 import pytest
 
-from album_grid.normalize import album_key, normalize_album, normalize_artist, strip_edition
+from music_recap.normalize import album_key, normalize_album, normalize_artist, strip_edition
 
 
 @pytest.mark.parametrize(

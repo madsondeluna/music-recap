@@ -3,10 +3,10 @@ import io
 import requests
 from PIL import Image
 
-from album_grid import covers, itunes
-from album_grid.aggregate import AlbumStat
-from album_grid.http import get_with_retry
-from album_grid.render import build_grid
+from music_recap import covers, itunes
+from music_recap.aggregate import AlbumStat
+from music_recap.http import get_with_retry
+from music_recap.render import build_grid
 
 
 def png_bytes(size=(120, 80), color=(200, 30, 30), mode="RGB"):

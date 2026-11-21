@@ -3,9 +3,9 @@ from datetime import datetime
 import pytest
 from PIL import Image
 
-from album_grid import artists, cli, covers, glass, itunes
-from album_grid.aggregate import AlbumStat, ArtistStat, PlayRecord, aggregate_artists, top_genres
-from album_grid.ranges import TimeRange
+from music_recap import artists, cli, covers, glass, itunes
+from music_recap.aggregate import AlbumStat, ArtistStat, PlayRecord, aggregate_artists, top_genres
+from music_recap.ranges import TimeRange
 
 
 def no_sleep(_):

@@ -173,7 +173,7 @@ def select_pair(
     if len(snapshots) < 2:
         raise NotEnoughSnapshots(
             f"a period ranking needs two snapshots, found {len(snapshots)}. "
-            "Run 'album_grid snapshot' now and again at the end of the period; "
+            "Run 'music_recap snapshot' now and again at the end of the period; "
             "--range all works with a single snapshot."
         )
     best = None
@@ -286,7 +286,7 @@ def records_for_range(
     if pair is None:
         raise NotEnoughSnapshots(
             "a period ranking needs a snapshot near each end of the period. "
-            "Run 'album_grid snapshot' daily; --range all works with a single snapshot."
+            "Run 'music_recap snapshot' daily; --range all works with a single snapshot."
         )
     wanted = f"{start:%Y-%m-%d %H:%M} -> {end:%Y-%m-%d %H:%M}"
     msg = f"the closest snapshot pair ({note}) does not match the period ({wanted})"

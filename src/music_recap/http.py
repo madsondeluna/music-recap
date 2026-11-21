@@ -8,7 +8,7 @@ from typing import Callable
 
 import requests
 
-USER_AGENT = "album_grid/0.1"
+USER_AGENT = "music_recap/0.1"
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
 

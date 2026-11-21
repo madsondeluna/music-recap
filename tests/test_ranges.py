@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from album_grid.ranges import RangeError, parse_range
+from music_recap.ranges import RangeError, parse_range
 
 TZ = timezone(timedelta(hours=1))
 NOW = datetime(2026, 3, 31, 12, 0, 0, tzinfo=TZ)

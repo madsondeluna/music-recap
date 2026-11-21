@@ -1,6 +1,19 @@
-# album_grid
+# music_recap
 
-Command line tool that builds a listening summary card from the Apple Music library (Music.app on macOS): top albums, top artists and top genres over a chosen period, in a Liquid Glass style with dark and light themes, or as a plain borderless cover grid.
+Madson A. de Luna-Aragão
+Programa Interunidades de Pós-Graduação em Bioinformática, Universidade Federal de Minas Gerais (UFMG), Brasil
+Centre National de la Recherche Scientifique (CNRS), Institut de Biologie et Chimie des Protéines (IBCP), Lyon, França
+[madsondeluna@gmail.com](mailto:madsondeluna@gmail.com) · [madsondeluna.com](https://madsondeluna.com) · [GitHub](https://github.com/madsondeluna) · [LinkedIn](https://www.linkedin.com/in/madsonaragao/)
+Source: [github.com/madsondeluna/music_recap](https://github.com/madsondeluna/music_recap)
+
+Command line tool that builds a listening summary card from the Apple Music library (Music.app on macOS): top albums, top artists and the top genre over a chosen period, in a Liquid Glass style with dark and light themes, or as a plain borderless cover grid.
+
+<p align="center">
+  <img src="docs/example_dark.jpg" width="49%" alt="All-time summary card, dark theme">
+  <img src="docs/example_light.jpg" width="49%" alt="All-time summary card, light theme">
+</p>
+
+Not affiliated with Apple. Reads the local Music.app library through AppleScript; images come from the public iTunes Search API and music.apple.com pages.
 
 ## Requirements
 
@@ -14,20 +27,21 @@ Command line tool that builds a listening summary card from the Apple Music libr
 ## Install
 
 ```sh
+git clone https://github.com/madsondeluna/music_recap.git && cd music_recap
 python3.11 -m venv .venv
 .venv/bin/pip install -e '.[test]'
-ln -sf "$PWD/.venv/bin/album_grid" ~/.local/bin/album_grid   # any directory on PATH
+ln -sf "$PWD/.venv/bin/music_recap" ~/.local/bin/music_recap   # any directory on PATH
 ```
 
 ## Usage
 
 ```sh
-album_grid snapshot                          # record current play counts
-album_grid --range 7d --grid 5x5             # ~/Desktop/week_summary_<date>.png
-album_grid --range 1m --user name --photos   # ~/Desktop/month_summary_<date>.png, also into Photos
-album_grid --range all --theme light --artists 10
-album_grid --range all --style plain --grid 4x4 --no-labels
-album_grid --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
+music_recap snapshot                          # record current play counts
+music_recap --range 7d --grid 5x5             # ~/Desktop/week_summary_<date>.png
+music_recap --range 1m --user name --photos   # ~/Desktop/month_summary_<date>.png, also into Photos
+music_recap --range all --theme light --artists 10
+music_recap --range all --style plain --grid 4x4 --no-labels
+music_recap --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 ```
 
 | Option | Values | Default |
@@ -40,7 +54,7 @@ album_grid --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 | `--metric` | `plays`, `tracks` (distinct tracks played) | `plays` |
 | `--style` | `glass` (summary card), `plain` (borderless grid) | `glass` |
 | `--theme` | `auto` (follows macOS appearance), `dark`, `light` | `auto` |
-| `--user` | Apple Music username for the header, stored in `~/.album_grid/config.json` | last value |
+| `--user` | Apple Music username for the header, stored in `~/.music_recap/config.json` | last value |
 | `--artists` | number of artist avatars, `0` hides the section | `10` |
 | `--output`, `-o` | PNG path | `~/Desktop/<prefix>_<end date>.png` |
 | `--photos` | also import the PNG into Photos | off |
@@ -64,7 +78,7 @@ Music.app exposes only the cumulative `played count` and the last `played date` 
 
 | Step | Rule |
 | :--- | :--- |
-| Snapshot | TSV in `~/.album_grid/snapshots/snapshot_<YYYYmmddTHHMMSS>.tsv`: persistent ID, artist, album, track, played count, played date, genre |
+| Snapshot | TSV in `~/.music_recap/snapshots/snapshot_<YYYYmmddTHHMMSS>.tsv`: persistent ID, artist, album, track, played count, played date, genre |
 | Pair selection | snapshots `(base, head)`, base older, minimising distance of base to period start plus head to period end |
 | Coverage check | base or head more than 1 day from its period edge: fallback below, else error unless `--partial` |
 | Fallback | period ends at the latest snapshot: tracks whose last `played date` falls in the period, one each; albums ranked by distinct tracks played, no play counts |
@@ -72,7 +86,7 @@ Music.app exposes only the cumulative `played count` and the last `played date` 
 | `--range all` | cumulative counts of the latest snapshot; one snapshot is enough |
 | Fewer than 2 snapshots | error with instructions |
 
-Exact play counts over the last N days need a snapshot from N days ago; until then the fallback applies. Run `album_grid snapshot` daily (launchd or cron) to keep any period available.
+Exact play counts over the last N days need a snapshot from N days ago; until then the fallback applies. Run `music_recap snapshot` daily (launchd or cron) to keep any period available.
 
 ## Aggregation
 
@@ -101,7 +115,7 @@ Exact play counts over the last N days need a snapshot from N days ago; until th
 | 2 | cover of the artist's most played album | |
 | 3 | monogram | |
 
-Caches: `~/.album_grid/covers/<sha1(artist\0album)>.img` and `~/.album_grid/artists/<sha1(artist)>.img`, keyed on normalised names. Payloads are checked with Pillow and written atomically. A cached cover smaller than `--tile` is upgraded when possible. A lookup that returned no match is remembered for 7 days; network errors and throttling are not. iTunes requests share one rate limiter (1.5 s spacing) and retry with exponential backoff on network errors, HTTP 403 and 429 (honouring `Retry-After`) and 5xx.
+Caches: `~/.music_recap/covers/<sha1(artist\0album)>.img` and `~/.music_recap/artists/<sha1(artist)>.img`, keyed on normalised names. Payloads are checked with Pillow and written atomically. A cached cover smaller than `--tile` is upgraded when possible. A lookup that returned no match is remembered for 7 days; network errors and throttling are not. iTunes requests share one rate limiter (1.5 s spacing) and retry with exponential backoff on network errors, HTTP 403 and 429 (honouring `Retry-After`) and 5xx.
 
 ## Layout
 
@@ -116,19 +130,19 @@ Both fill left to right and top to bottom in rank order. Scale follows `--tile`:
 
 | Path | Content |
 | :--- | :--- |
-| `src/album_grid/cli.py` | argument parsing, commands, ranking table |
-| `src/album_grid/ranges.py` | period parsing |
-| `src/album_grid/normalize.py` | aggregation keys |
-| `src/album_grid/aggregate.py` | per album totals and ordering |
-| `src/album_grid/music.py` | Music.app access, snapshots, diff |
-| `src/album_grid/itunes.py` | iTunes Search API, rate limiter |
-| `src/album_grid/covers.py` | cover lookup and cache |
-| `src/album_grid/artists.py` | artist images |
-| `src/album_grid/glass.py` | glass summary card |
-| `src/album_grid/render.py` | plain grid |
+| `src/music_recap/cli.py` | argument parsing, commands, ranking table |
+| `src/music_recap/ranges.py` | period parsing |
+| `src/music_recap/normalize.py` | aggregation keys |
+| `src/music_recap/aggregate.py` | per album totals and ordering |
+| `src/music_recap/music.py` | Music.app access, snapshots, diff |
+| `src/music_recap/itunes.py` | iTunes Search API, rate limiter |
+| `src/music_recap/covers.py` | cover lookup and cache |
+| `src/music_recap/artists.py` | artist images |
+| `src/music_recap/glass.py` | glass summary card |
+| `src/music_recap/render.py` | plain grid |
 | `tests/` | pytest, no network or Music.app access |
 
-`ALBUM_GRID_HOME` overrides `~/.album_grid`.
+`MUSIC_RECAP_HOME` overrides `~/.music_recap`.
 
 ## Tests
 

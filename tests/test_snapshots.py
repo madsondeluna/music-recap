@@ -2,9 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from album_grid import music
-from album_grid.aggregate import aggregate
-from album_grid.music import TrackRow
+from music_recap import music
+from music_recap.aggregate import aggregate
+from music_recap.music import TrackRow
 
 TZ = datetime.now().astimezone().tzinfo
 
@@ -112,7 +112,7 @@ def test_records_for_range_single_snapshot_message(tmp_path):
     write(tmp_path, datetime(2026, 1, 1, tzinfo=TZ), [row("a", 1)])
     with pytest.raises(music.NotEnoughSnapshots) as exc:
         music.records_for_range(tmp_path, datetime(2026, 1, 1, tzinfo=TZ), datetime(2026, 1, 8, tzinfo=TZ))
-    assert "album_grid snapshot" in str(exc.value)
+    assert "music_recap snapshot" in str(exc.value)
 
 
 def test_list_snapshots_ignores_foreign_files(tmp_path):
