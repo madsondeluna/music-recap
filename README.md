@@ -63,7 +63,9 @@ music-recap --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 | `--output`, `-o` | PNG path | `~/Desktop/<prefix>_<end date>.png` |
 | `--photos` | also import the PNG into Photos | off |
 | `--snapshot`, `--no-snapshot` | record a snapshot first when the period ends now | on |
-| `--partial` | rank the closest snapshot pair even when it misses the period edges | off |
+| `--partial` | rank the closest snapshot pair even when it misses the period edges; skips the last played date fallback | off |
+| `--version` | print the version | |
+| `-h`, `--help` | list all options | |
 
 | Range | Title | File prefix |
 | :--- | :--- | :--- |
