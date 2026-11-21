@@ -345,13 +345,13 @@ def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, lab
     # Medidas do cabecalho antes de criar o canvas.
     user_f, title_f, period_f = sf(int(24 * u), 600), sf(format_title_size(u), 760), sf(int(28 * u), 500)
     chip_f = sf(int(22 * u), 590)
-    stats = [f"{s.album_count:,} albums", f"{s.artist_count:,} artists"]
+    # Um chip so de genero, o mais ouvido no periodo, na mesma linha dos
+    # numeros e antes deles.
+    genre = [f"{g}  {p:.0%}" for g, p in s.genres[:1]]
+    stats = genre + [f"{s.album_count:,} albums", f"{s.artist_count:,} artists"]
     stat_rows = chip_rows(stats, chip_f, u, inner - 2 * cpad)
-    genre_rows = chip_rows([f"{g}  {p:.0%}" for g, p in s.genres], chip_f, u, inner - 2 * cpad)
     chips_h = lambda rs: len(rs) * 50 * u + max(0, len(rs) - 1) * 12 * u
     header_h = cpad + (34 * u if s.user else 0) + 74 * u + 42 * u + 26 * u + chips_h(stat_rows)
-    if genre_rows:
-        header_h += 12 * u + chips_h(genre_rows)
     header_h = int(header_h + cpad)
 
     section_f = sf(int(38 * u), 720)
@@ -379,9 +379,7 @@ def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, lab
     cy += 74 * u
     draw_text(canvas, (x, cy + 4 * u), s.period, period_f, theme.secondary)
     cy += 42 * u + 26 * u
-    cy = draw_chips(canvas, stat_rows, x, cy, chip_f, theme, u)
-    if genre_rows:
-        draw_chips(canvas, genre_rows, x, cy + 12 * u, chip_f, theme, u)
+    draw_chips(canvas, stat_rows, x, cy, chip_f, theme, u)
     y += header_h + gap * 2
 
     # Artistas

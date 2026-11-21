@@ -284,7 +284,7 @@ def cmd_grid(argv: list[str]) -> int:
             artists=top_art,
             artist_images=images,
             artist_count=len(artists),
-            genres=top_genres(records, 5),
+            genres=top_genres(records, 1),
         )
         image = glass.build_summary(summary, cols, rows, args.tile, theme, args.labels)
 

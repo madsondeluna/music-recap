@@ -83,7 +83,7 @@ A ranking over the last N days needs a snapshot from N days ago. Run `album_grid
 | Display name | most played spelling within the group |
 | Ties | most recent play first, then artist and album name |
 | Artists | same keys; plays from tracks without album count |
-| Genres | Music.app genre tag, share of plays in the period, top 5 |
+| Genres | Music.app genre tag; the most played genre of the period and its share of plays |
 
 ## Images
 
@@ -106,7 +106,7 @@ Caches: `~/.album_grid/covers/<sha1(artist\0album)>.img` and `~/.album_grid/arti
 
 | Style | Composition |
 | :--- | :--- |
-| `glass` | blurred top covers as background fading into the theme base colour; glass header (username, title, period, album and artist counts, top genre chips); play counts appear only in the terminal table; circular artist avatars; album covers with rounded corners, drop shadow, progressive blur and fade under the text, glass rank badge; empty cells as glass placeholders |
+| `glass` | blurred top covers as background fading into the theme base colour; glass header (username, title, period, top genre of the period with its share, album and artist counts); play counts appear only in the terminal table; circular artist avatars; album covers with rounded corners, drop shadow, progressive blur and fade under the text, glass rank badge; empty cells as glass placeholders |
 | `plain` | centre crop to square, LANCZOS resize, no margins; cells beyond the number of albums are black |
 
 Both fill left to right and top to bottom in rank order. Scale follows `--tile`: a 5x5 glass card at 300 px is 1700 px wide. Glass uses SF Pro (`/System/Library/Fonts/SFNS.ttf`). Theme colours follow the Apple system palette: label `#1d1d1f` or white, secondary label at 60 % opacity, base `#f5f5f7` or black.
