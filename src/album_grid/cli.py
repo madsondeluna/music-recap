@@ -3,17 +3,32 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, music
-from .aggregate import METRICS, AlbumStat, aggregate
-from .covers import CoverFetcher
-from .ranges import PRESETS, RangeError, parse_range
+from . import __version__, glass, music
+from .aggregate import METRICS, AlbumStat, aggregate, aggregate_artists, top_genres
+from .artists import ArtistImageFetcher
+from .covers import CoverFetcher, cache_key
+from .ranges import PRESETS, RangeError, TimeRange, parse_range
 from .render import build_grid
+
+# Titulo e prefixo do arquivo por periodo; o resto vira "Summary".
+TITLES = {
+    "7d": ("Week Summary", "week_summary"),
+    "1w": ("Week Summary", "week_summary"),
+    "1m": ("Month Summary", "month_summary"),
+    "3m": ("3-Month Summary", "3_month_summary"),
+    "6m": ("6-Month Summary", "6_month_summary"),
+    "12m": ("Year Summary", "year_summary"),
+    "1y": ("Year Summary", "year_summary"),
+    "all": ("All-Time Summary", "all_time_summary"),
+}
 
 
 def home_dir() -> Path:
@@ -27,6 +42,73 @@ def snapshots_dir() -> Path:
 
 def covers_dir() -> Path:
     return home_dir() / "covers"
+
+
+def artists_dir() -> Path:
+    return home_dir() / "artists"
+
+
+def config_path() -> Path:
+    return home_dir() / "config.json"
+
+
+def load_config() -> dict:
+    try:
+        return json.loads(config_path().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(cfg: dict) -> None:
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().write_text(json.dumps(cfg, indent=2) + "\n")
+
+
+def system_theme() -> str:
+    # AppleInterfaceStyle so existe quando o macOS esta em modo escuro.
+    try:
+        out = subprocess.run(
+            ["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "dark"
+    return "dark" if out.stdout.strip().lower() == "dark" else "light"
+
+
+def title_and_stem(trange: TimeRange) -> tuple[str, str]:
+    title, prefix = TITLES.get(trange.label, ("Summary", "summary"))
+    if trange.label in TITLES:
+        return title, f"{prefix}_{trange.end:%Y-%m-%d}"
+    return title, f"{prefix}_{trange.label}"
+
+
+def _day(d: datetime, with_year: bool) -> str:
+    return f"{d:%b} {d.day}, {d.year}" if with_year else f"{d:%b} {d.day}"
+
+
+def period_text(trange: TimeRange) -> str:
+    end = trange.end
+    if trange.start is None:
+        return f"All time, as of {_day(end, True)}"
+    same_year = trange.start.year == end.year
+    return f"{_day(trange.start, not same_year)} to {_day(end, True)}"
+
+
+def import_to_photos(path: Path) -> None:
+    script = (
+        "on run argv\n"
+        '  tell application "Photos" to import {POSIX file (item 1 of argv)} skip check duplicates true\n'
+        "end run"
+    )
+    proc = subprocess.run(["osascript", "-e", script, str(path)], capture_output=True, text=True)
+    if proc.returncode != 0:
+        err = proc.stderr.strip()
+        if "-1743" in err:
+            raise music.MusicError(
+                "macOS blocked automation of Photos (error -1743). Allow it in "
+                "System Settings > Privacy & Security > Automation for your terminal."
+            )
+        raise music.MusicError(f"Photos import failed: {err}")
 
 
 def parse_grid(value: str) -> tuple[int, int]:
@@ -68,7 +150,17 @@ def build_parser() -> argparse.ArgumentParser:
                    help="artist name in the top left corner (default on)")
     p.add_argument("--metric", choices=METRICS, default="plays",
                    help="plays or distinct tracks (default plays)")
-    p.add_argument("--output", "-o", metavar="PATH", help="PNG path")
+    p.add_argument("--style", choices=("glass", "plain"), default="glass",
+                   help="glass: summary card; plain: borderless cover grid (default glass)")
+    p.add_argument("--theme", choices=("auto", "dark", "light"), default="auto",
+                   help="glass colours; auto follows macOS (default auto)")
+    p.add_argument("--user", metavar="NAME",
+                   help="Apple Music username shown in the header; remembered")
+    p.add_argument("--artists", type=int, metavar="N",
+                   help="number of artist avatars in glass style, 0 to hide (default: grid columns)")
+    p.add_argument("--output", "-o", metavar="PATH",
+                   help="PNG path (default ~/Desktop/<week|month|...>_summary_<date>.png)")
+    p.add_argument("--photos", action="store_true", help="also import the PNG into Photos")
     p.add_argument("--partial", action="store_true",
                    help="rank the closest snapshot pair even if it misses the period edges")
     p.add_argument("--snapshot", action=argparse.BooleanOptionalAction, default=True,
@@ -151,23 +243,65 @@ def cmd_grid(argv: list[str]) -> int:
     top = stats[:cells]
     if len(top) < cells:
         print(
-            f"warning: {len(top)} albums for {cells} cells; {cells - len(top)} cells left black",
+            f"warning: {len(top)} albums for {cells} cells; {cells - len(top)} cells left empty",
             file=sys.stderr,
         )
 
-    fetcher = CoverFetcher(covers_dir(), use_music=True, size=max(600, args.tile))
+    fetcher = CoverFetcher(covers_dir(), use_music=True, tile=args.tile)
     covers = fetcher.fetch_all(top)
     missing = sum(1 for c in covers if c.path is None)
     if missing:
         print(f"warning: no cover found for {missing} album(s)", file=sys.stderr)
 
-    image = build_grid(top, [c.path for c in covers], cols, rows, args.tile, args.labels)
-    out = Path(args.output or f"album_grid_{trange.label}_{cols}x{rows}.png").expanduser()
+    title, stem = title_and_stem(trange)
+    if args.style == "plain":
+        image = build_grid(top, [c.path for c in covers], cols, rows, args.tile, args.labels)
+    else:
+        cfg = load_config()
+        if args.user is not None:
+            cfg["user"] = args.user.lstrip("@")
+            save_config(cfg)
+        theme = glass.THEMES[system_theme() if args.theme == "auto" else args.theme]
+        artists = aggregate_artists(records)
+        n_art = cols if args.artists is None else max(0, args.artists)
+        top_art = artists[:n_art]
+        images = ArtistImageFetcher(artists_dir()).fetch_all([a.name for a in top_art])
+        # Sem foto do artista: capa do album mais ouvido dele, ja em cache.
+        by_artist: dict[str, Path] = {}
+        for st in stats:
+            p = covers_dir() / f"{cache_key(st.artist, st.album)}.img"
+            if p.exists():
+                by_artist.setdefault(st.artist.casefold(), p)
+        images = [img or by_artist.get(a.name.casefold()) for a, img in zip(top_art, images)]
+        summary = glass.Summary(
+            title=title,
+            period=period_text(trange),
+            user=cfg.get("user"),
+            total_plays=sum(r.plays for r in records if r.plays > 0),
+            albums=top,
+            album_covers=[c.path for c in covers],
+            album_count=len(stats),
+            artists=top_art,
+            artist_images=images,
+            artist_count=len(artists),
+            genres=top_genres(records, 5),
+        )
+        image = glass.build_summary(summary, cols, rows, args.tile, theme, args.labels)
+
+    default = Path.home() / "Desktop" / f"{stem}.png"
+    out = Path(args.output).expanduser() if args.output else default
     out.parent.mkdir(parents=True, exist_ok=True)
     image.save(out, "PNG", optimize=True)
 
     print_table(top, [c.source for c in covers], args.metric)
     print(f"\n{out.resolve()}  ({image.width}x{image.height})")
+    if args.photos:
+        try:
+            import_to_photos(out.resolve())
+            print("imported into Photos", file=sys.stderr)
+        except music.MusicError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
     return 0
 
 

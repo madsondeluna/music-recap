@@ -6,12 +6,16 @@ import re
 
 import requests
 
-from .http import get_with_retry
+from .http import RETRY_STATUS, HttpError, RateLimiter, get_with_retry
 from .normalize import normalize_album, normalize_artist, strip_edition
 
 SEARCH_URL = "https://itunes.apple.com/search"
 # Lojas consultadas em ordem; o catalogo varia por pais.
 COUNTRIES = ("US", "BR", "FR")
+# A loja responde 403 quando limita a taxa de consultas; entra no retry.
+ITUNES_RETRY_STATUS = RETRY_STATUS | {403}
+# Um limitador para todo o processo: capas e artistas usam a mesma API.
+LIMITER = RateLimiter(1.5)
 
 _PUNCT = re.compile(r"[^\w\s]")
 
@@ -54,14 +58,18 @@ def artwork_url(
 
 def _search(session, term, artist, album, size, **kw) -> str | None:
     for country in COUNTRIES:
+        LIMITER.wait()
         resp = get_with_retry(
             session,
             SEARCH_URL,
             {"term": term, "entity": "album", "limit": 15, "country": country},
+            retry_status=ITUNES_RETRY_STATUS,
             **kw,
         )
         if resp.status_code != 200:
-            continue
+            # Falha da loja, e nao "album inexistente": o chamador nao deve
+            # registrar isso como ausencia de capa.
+            raise HttpError(f"iTunes search returned HTTP {resp.status_code}")
         try:
             results = resp.json().get("results", [])
         except ValueError:

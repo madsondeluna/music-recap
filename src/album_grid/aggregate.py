@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable
 
-from .normalize import album_key
+from .normalize import album_key, normalize_album, normalize_artist
 
 METRICS = ("plays", "tracks")
 
@@ -21,6 +21,7 @@ class PlayRecord:
     plays: int
     ts: int  # epoch da reproducao mais recente conhecida (0 se ausente)
     track_id: str = ""  # persistent ID no Music.app
+    genre: str = ""
 
 
 @dataclass
@@ -84,3 +85,47 @@ def aggregate(records: Iterable[PlayRecord], metric: str = "plays") -> list[Albu
         )
     stats.sort(key=lambda s: (-s.metric(metric), -s.last_played, s.artist.casefold(), s.album.casefold()))
     return stats
+
+
+@dataclass
+class ArtistStat:
+    name: str
+    plays: int = 0
+    albums: int = 0
+    last_played: int = 0
+
+
+def aggregate_artists(records: Iterable[PlayRecord]) -> list[ArtistStat]:
+    """Ranking de artistas por reproducoes, com o mesmo desempate dos albuns.
+
+    Diferente dos albuns, faixas sem album contam: o artista foi ouvido.
+    """
+    groups: dict[str, dict] = {}
+    for r in records:
+        if r.plays <= 0 or not r.artist.strip():
+            continue
+        key = normalize_artist(r.artist)
+        g = groups.setdefault(key, {"names": Counter(), "plays": 0, "albums": set(), "last": 0})
+        g["names"][r.artist.strip()] += r.plays
+        g["plays"] += r.plays
+        if r.album.strip():
+            g["albums"].add(normalize_album(r.album))
+        g["last"] = max(g["last"], r.ts)
+    out = [
+        ArtistStat(g["names"].most_common(1)[0][0], g["plays"], len(g["albums"]), g["last"])
+        for g in groups.values()
+    ]
+    out.sort(key=lambda a: (-a.plays, -a.last_played, a.name.casefold()))
+    return out
+
+
+def top_genres(records: Iterable[PlayRecord], n: int = 5) -> list[tuple[str, float]]:
+    """Os n generos com mais reproducoes e a fracao de cada um no total."""
+    counts: Counter = Counter()
+    for r in records:
+        if r.plays > 0 and r.genre.strip():
+            counts[r.genre.strip()] += r.plays
+    total = sum(counts.values())
+    if not total:
+        return []
+    return [(g, c / total) for g, c in counts.most_common(n)]

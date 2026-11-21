@@ -106,7 +106,7 @@ def test_fetch_downloads_then_uses_cache(tmp_path, fake_session, fake_response):
     s = fake_session(
         [
             fake_response(200, itunes_payload(result("Radiohead", "In Rainbows"))),
-            fake_response(200, content=png_bytes()),
+            fake_response(200, content=png_bytes((400, 400))),
         ]
     )
     f = covers.CoverFetcher(tmp_path, use_music=False, session=s, sleep=no_sleep)
@@ -128,7 +128,54 @@ def test_invalid_image_not_cached(tmp_path, fake_session, fake_response):
     c = f.fetch_all([stat()])[0]
     assert c.path is None
     assert not list(tmp_path.glob("*.img"))
+    # Download quebrado e transitorio: nao grava marcador de ausencia.
+    assert not list(tmp_path.glob("*.miss"))
+
+
+def test_store_failure_not_cached_as_miss(tmp_path, fake_session, fake_response):
+    s = fake_session([fake_response(500)] * 10)
+    f = covers.CoverFetcher(tmp_path, use_music=False, session=s, sleep=no_sleep)
+    assert f.fetch_all([stat()])[0].path is None
+    assert not list(tmp_path.glob("*.miss"))
+
+
+def test_no_match_is_cached_as_miss(tmp_path, fake_session, fake_response):
+    s = fake_session([fake_response(200, itunes_payload())] * len(itunes.COUNTRIES))
+    f = covers.CoverFetcher(tmp_path, use_music=False, session=s, sleep=no_sleep)
+    assert f.fetch_all([stat()])[0].path is None
     assert list(tmp_path.glob("*.miss"))
+    # Segunda execucao nao consulta a loja.
+    assert f.fetch_all([stat()])[0].source == "none"
+    assert len(s.calls) == len(itunes.COUNTRIES)
+
+
+def test_small_cached_cover_is_upgraded(tmp_path, fake_session, fake_response):
+    s = fake_session(
+        [
+            fake_response(200, itunes_payload(result("Radiohead", "In Rainbows"))),
+            fake_response(200, content=png_bytes((900, 900))),
+        ]
+    )
+    f = covers.CoverFetcher(tmp_path, use_music=False, tile=600, session=s, sleep=no_sleep)
+    img, _ = f._paths(stat())
+    img.write_bytes(png_bytes((300, 300)))
+    c = f.fetch_all([stat()])[0]
+    assert c.source == "itunes"
+    assert Image.open(c.path).size == (900, 900)
+
+
+def test_small_cached_cover_kept_when_upgrade_fails(tmp_path, fake_session, fake_response):
+    s = fake_session([fake_response(500)] * 10)
+    f = covers.CoverFetcher(tmp_path, use_music=False, tile=600, session=s, sleep=no_sleep)
+    img, _ = f._paths(stat())
+    img.write_bytes(png_bytes((300, 300)))
+    c = f.fetch_all([stat()])[0]
+    assert c.source == "cache" and Image.open(c.path).size == (300, 300)
+
+
+def test_itunes_403_is_retried(fake_session, fake_response):
+    s = fake_session([fake_response(403), fake_response(200, itunes_payload(result("A", "B")))])
+    assert itunes.artwork_url(s, "A", "B", sleep=no_sleep)
 
 
 def test_music_artwork_fallback(tmp_path, fake_session, fake_response, monkeypatch):

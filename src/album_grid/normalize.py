@@ -5,12 +5,13 @@ from __future__ import annotations
 import re
 import unicodedata
 
-# Palavras que marcam uma edicao alternativa do mesmo album. Um sufixo
+# Palavras que marcam uma edicao alternativa do mesmo album. "Version"
+# fica de fora: "(Live Version)" e "(Acoustic Version)" sao outros discos. Um sufixo
 # entre parenteses/colchetes ou depois de " - " que contenha uma delas e
 # removido da chave de agregacao (o nome exibido continua o original).
 _EDITION_WORDS = (
     r"deluxe|remaster(?:ed)?|expanded|anniversary|edition|bonus\s+tracks?|"
-    r"special|super\s+deluxe|collector'?s|reissue|version|mono|stereo|"
+    r"special|super\s+deluxe|collector'?s|reissue|mono|stereo|"
     r"\d{4}\s+mix|live\s+edition|de\s+luxo|edi[cç][aã]o\s+especial|remasterizado"
 )
 _BRACKET_SUFFIX = re.compile(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from typing import Callable
 
@@ -13,6 +14,27 @@ RETRY_STATUS = {429, 500, 502, 503, 504}
 
 class HttpError(RuntimeError):
     pass
+
+
+class RateLimiter:
+    """Intervalo minimo entre chamadas, compartilhado entre threads.
+
+    A iTunes Search API devolve 403/429 em rajadas (observado com 6 threads
+    e cache vazio); espacar as consultas evita a maior parte dos bloqueios.
+    """
+
+    def __init__(self, min_interval: float):
+        self.min_interval = min_interval
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            delay = self._next - now
+            self._next = max(now, self._next) + self.min_interval
+        if delay > 0:
+            time.sleep(delay)
 
 
 def make_session() -> requests.Session:
@@ -29,6 +51,7 @@ def get_with_retry(
     backoff: float = 1.0,
     timeout: float = 20.0,
     sleep: Callable[[float], None] = time.sleep,
+    retry_status: set[int] = RETRY_STATUS,
 ) -> requests.Response:
     """Repete erros de rede, 429 e 5xx; devolve qualquer outra resposta.
 
@@ -43,7 +66,7 @@ def get_with_retry(
             last_err = f"{type(exc).__name__}: {exc}"
             resp = None
         if resp is not None:
-            if resp.status_code not in RETRY_STATUS:
+            if resp.status_code not in retry_status:
                 return resp
             last_err = f"HTTP {resp.status_code}"
         if attempt == retries:

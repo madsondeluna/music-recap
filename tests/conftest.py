@@ -50,3 +50,10 @@ def isolated_home(tmp_path, monkeypatch):
 
 def dumps(obj):
     return json.dumps(obj)
+
+
+@pytest.fixture(autouse=True)
+def no_rate_limit(monkeypatch):
+    from album_grid import itunes
+
+    monkeypatch.setattr(itunes.LIMITER, "min_interval", 0.0)

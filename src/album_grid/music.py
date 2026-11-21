@@ -18,7 +18,7 @@ from pathlib import Path
 from .aggregate import PlayRecord
 
 SNAPSHOT_FMT = "%Y%m%dT%H%M%S"
-SNAPSHOT_COLUMNS = ["persistent_id", "artist", "album", "track", "played_count", "played_date"]
+SNAPSHOT_COLUMNS = ["persistent_id", "artist", "album", "track", "played_count", "played_date", "genre"]
 
 # Leitura em lote: cada chamada tracks.<prop>() devolve um array com o
 # valor de todas as faixas em um unico Apple Event. Um laco por faixa em
@@ -29,7 +29,7 @@ const t = Music.libraryPlaylists[0].tracks;
 const dates = t.playedDate().map(d => (d ? Math.floor(d.getTime() / 1000) : 0));
 JSON.stringify({
   ids: t.persistentID(), artists: t.artist(), albums: t.album(),
-  names: t.name(), counts: t.playedCount(), dates: dates
+  names: t.name(), counts: t.playedCount(), dates: dates, genres: t.genre()
 });
 """
 
@@ -70,6 +70,7 @@ class TrackRow:
     track: str
     played_count: int
     played_date: int
+    genre: str = ""
 
 
 def _osascript(args: list[str], script: str) -> str:
@@ -95,10 +96,11 @@ def read_library() -> list[TrackRow]:
     out = _osascript(["-l", "JavaScript"], _JXA_SNAPSHOT)
     data = json.loads(out)
     rows = []
-    for pid, ar, al, nm, cnt, dt in zip(
-        data["ids"], data["artists"], data["albums"], data["names"], data["counts"], data["dates"]
+    genres = data.get("genres") or [""] * len(data["ids"])
+    for pid, ar, al, nm, cnt, dt, gn in zip(
+        data["ids"], data["artists"], data["albums"], data["names"], data["counts"], data["dates"], genres
     ):
-        rows.append(TrackRow(pid, ar or "", al or "", nm or "", int(cnt or 0), int(dt or 0)))
+        rows.append(TrackRow(pid, ar or "", al or "", nm or "", int(cnt or 0), int(dt or 0), gn or ""))
     return rows
 
 
@@ -115,7 +117,7 @@ def write_snapshot(rows: list[TrackRow], directory: Path, when: datetime | None 
         w = csv.writer(fh, delimiter="\t")
         w.writerow(SNAPSHOT_COLUMNS)
         for r in rows:
-            w.writerow([r.persistent_id, r.artist, r.album, r.track, r.played_count, r.played_date])
+            w.writerow([r.persistent_id, r.artist, r.album, r.track, r.played_count, r.played_date, r.genre])
     tmp.replace(path)
     return path
 
@@ -132,6 +134,8 @@ def read_snapshot(path: Path) -> dict[str, TrackRow]:
                 row.get("track", ""),
                 int(row["played_count"] or 0),
                 int(row.get("played_date") or 0),
+                # Snapshots antigos nao tem a coluna genre.
+                row.get("genre") or "",
             )
         return out
 
@@ -208,6 +212,7 @@ def diff_snapshots(base: dict[str, TrackRow], head: dict[str, TrackRow]) -> list
                 plays=delta,
                 ts=row.played_date,
                 track_id=pid,
+                genre=row.genre,
             )
         )
     return records
@@ -216,7 +221,7 @@ def diff_snapshots(base: dict[str, TrackRow], head: dict[str, TrackRow]) -> list
 def absolute_counts(head: dict[str, TrackRow]) -> list[PlayRecord]:
     # Para range "all" o played count cumulativo ja e a resposta.
     return [
-        PlayRecord(r.artist, r.album, r.track or pid, r.played_count, r.played_date, track_id=pid)
+        PlayRecord(r.artist, r.album, r.track or pid, r.played_count, r.played_date, track_id=pid, genre=r.genre)
         for pid, r in head.items()
         if r.played_count > 0
     ]

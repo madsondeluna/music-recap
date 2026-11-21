@@ -1,6 +1,6 @@
 # album_grid
 
-Command line tool that builds a cover collage of the most played albums in the Apple Music library (Music.app on macOS), ranked over a chosen period.
+Command line tool that builds a listening summary card from the Apple Music library (Music.app on macOS): top albums, top artists and top genres over a chosen period, in a Liquid Glass style with dark and light themes, or as a plain borderless cover grid.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ Command line tool that builds a cover collage of the most played albums in the A
 | OS | macOS with Music.app |
 | Python | 3.11 or later |
 | Dependencies | `requests`, `Pillow>=10.1` |
-| Permission | Automation access to Music.app for the terminal (asked on first run) |
+| Permission | Automation access to Music.app (and Photos with `--photos`) for the terminal, asked on first use |
 
 ## Install
 
@@ -22,9 +22,11 @@ ln -sf "$PWD/.venv/bin/album_grid" ~/.local/bin/album_grid   # any directory on 
 ## Usage
 
 ```sh
-album_grid snapshot                       # record current play counts
-album_grid --range 7d --grid 5x5          # collage for the last 7 days
-album_grid --range all --grid 4x4 --no-labels
+album_grid snapshot                          # record current play counts
+album_grid --range 7d --grid 5x5             # ~/Desktop/week_summary_<date>.png
+album_grid --range 1m --user name --photos   # ~/Desktop/month_summary_<date>.png, also into Photos
+album_grid --range all --theme light --artists 10
+album_grid --range all --style plain --grid 4x4 --no-labels
 album_grid --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 ```
 
@@ -34,11 +36,25 @@ album_grid --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 | `--from`, `--to` | `YYYY-MM-DD`, local time, `--to` inclusive | none |
 | `--grid` | `NxM`, columns x rows, 1 to 30 each | `5x5` |
 | `--tile` | side of each cover in px, 50 to 2000 | `300` |
-| `--labels`, `--no-labels` | artist name, top left, white with shadow | on |
+| `--labels`, `--no-labels` | glass: rank, album, artist and plays on each cover; plain: artist name, top left | on |
 | `--metric` | `plays`, `tracks` (distinct tracks played) | `plays` |
-| `--output`, `-o` | PNG path | `album_grid_<range>_<grid>.png` |
+| `--style` | `glass` (summary card), `plain` (borderless grid) | `glass` |
+| `--theme` | `auto` (follows macOS appearance), `dark`, `light` | `auto` |
+| `--user` | Apple Music username for the header, stored in `~/.album_grid/config.json` | last value |
+| `--artists` | number of artist avatars, `0` hides the section | grid columns |
+| `--output`, `-o` | PNG path | `~/Desktop/<prefix>_<end date>.png` |
+| `--photos` | also import the PNG into Photos | off |
 | `--snapshot`, `--no-snapshot` | record a snapshot first when the period ends now | on |
 | `--partial` | rank the closest snapshot pair even when it misses the period edges | off |
+
+| Range | Title | File prefix |
+| :--- | :--- | :--- |
+| `7d` | Week Summary | `week_summary` |
+| `1m` | Month Summary | `month_summary` |
+| `3m`, `6m` | 3-Month, 6-Month Summary | `3_month_summary`, `6_month_summary` |
+| `12m` | Year Summary | `year_summary` |
+| `all` | All-Time Summary | `all_time_summary` |
+| other | Summary | `summary_<from>_<to>` |
 
 Ranking table goes to stdout; progress and warnings go to stderr. Exit codes: `0` success, `1` no data or Music.app error, `2` invalid arguments.
 
@@ -48,7 +64,7 @@ Music.app exposes only the cumulative `played count` and the last `played date` 
 
 | Step | Rule |
 | :--- | :--- |
-| Snapshot | TSV in `~/.album_grid/snapshots/snapshot_<YYYYmmddTHHMMSS>.tsv`: persistent ID, artist, album, track, played count, played date |
+| Snapshot | TSV in `~/.album_grid/snapshots/snapshot_<YYYYmmddTHHMMSS>.tsv`: persistent ID, artist, album, track, played count, played date, genre |
 | Pair selection | snapshots `(base, head)`, base older, minimising distance of base to period start plus head to period end |
 | Coverage check | base or head more than 1 day from its period edge: error, unless `--partial` |
 | Delta | `head - base` per persistent ID; track absent from base counts in full; negative delta counts as 0 |
@@ -66,20 +82,34 @@ A ranking over the last N days needs a snapshot from N days ago. Run `album_grid
 | Edition suffixes | removed from the key only: `Deluxe`, `Remastered`, `Expanded`, `Anniversary`, `Edition`, `Bonus Tracks`, `De Luxo`, and similar, in brackets or after ` - ` |
 | Display name | most played spelling within the group |
 | Ties | most recent play first, then artist and album name |
+| Artists | same keys; plays from tracks without album count |
+| Genres | Music.app genre tag, share of plays in the period, top 5 |
 
-## Covers
+## Images
 
-| Order | Source | Match rule |
+| Order | Album cover source | Rule |
 | :--- | :--- | :--- |
-| 1 | iTunes Search API (stores US, BR, FR), 1200 px or `--tile` if larger | normalised artist and album equal; retried without edition suffix |
-| 2 | Music.app artwork raw data via AppleScript | first track of the album with artwork |
-| none | dark tile with artist and album as text | |
+| 1 | Music.app artwork raw data via AppleScript | used when its short side is at least `--tile` |
+| 2 | iTunes Search API (stores US, BR, FR), 1200 px or `--tile` if larger | normalised artist and album equal; retried without edition suffix |
+| 3 | smaller Music.app artwork | |
+| none | placeholder tile | |
 
-Cache: `~/.album_grid/covers/<sha1(artist\0album)>.img`, keyed on the normalised names. Payloads are checked with Pillow before caching and written atomically. A failed lookup is remembered for 7 days. Downloads run on 6 threads with retry and exponential backoff on network errors, HTTP 429 (honouring `Retry-After`) and 5xx.
+| Order | Artist avatar source | Rule |
+| :--- | :--- | :--- |
+| 1 | iTunes Search API `entity=musicArtist`, then `og:image` of the public music.apple.com artist page, 1000 px square crop | normalised name equal |
+| 2 | cover of the artist's most played album | |
+| 3 | monogram | |
+
+Caches: `~/.album_grid/covers/<sha1(artist\0album)>.img` and `~/.album_grid/artists/<sha1(artist)>.img`, keyed on normalised names. Payloads are checked with Pillow and written atomically. A cached cover smaller than `--tile` is upgraded when possible. A lookup that returned no match is remembered for 7 days; network errors and throttling are not. iTunes requests share one rate limiter (1.5 s spacing) and retry with exponential backoff on network errors, HTTP 403 and 429 (honouring `Retry-After`) and 5xx.
 
 ## Layout
 
-Pillow, centre crop to square, LANCZOS resize, no margins, filled left to right and top to bottom in rank order. Cells beyond the number of albums are black, with a warning.
+| Style | Composition |
+| :--- | :--- |
+| `glass` | blurred top covers as background fading into the theme base colour; glass header (username, title, period, play, album and artist counts, top genres); circular artist avatars; album covers with rounded corners, drop shadow, progressive blur and fade under the text, glass rank badge; empty cells as glass placeholders |
+| `plain` | centre crop to square, LANCZOS resize, no margins; cells beyond the number of albums are black |
+
+Both fill left to right and top to bottom in rank order. Scale follows `--tile`: a 5x5 glass card at 300 px is 1700 px wide. Glass uses SF Pro (`/System/Library/Fonts/SFNS.ttf`). Theme colours follow the Apple system palette: label `#1d1d1f` or white, secondary label at 60 % opacity, base `#f5f5f7` or black.
 
 ## Files
 
@@ -90,9 +120,11 @@ Pillow, centre crop to square, LANCZOS resize, no margins, filled left to right 
 | `src/album_grid/normalize.py` | aggregation keys |
 | `src/album_grid/aggregate.py` | per album totals and ordering |
 | `src/album_grid/music.py` | Music.app access, snapshots, diff |
-| `src/album_grid/itunes.py` | iTunes Search API |
+| `src/album_grid/itunes.py` | iTunes Search API, rate limiter |
 | `src/album_grid/covers.py` | cover lookup and cache |
-| `src/album_grid/render.py` | collage |
+| `src/album_grid/artists.py` | artist images |
+| `src/album_grid/glass.py` | glass summary card |
+| `src/album_grid/render.py` | plain grid |
 | `tests/` | pytest, no network or Music.app access |
 
 `ALBUM_GRID_HOME` overrides `~/.album_grid`.

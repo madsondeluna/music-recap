@@ -36,6 +36,8 @@ def test_strip_edition_keeps_case():
         "Brat and it's completely different but also still brat",
         "Live at Carnegie Hall",
         "Lost Weekend",
+        "Nevermind (Live Version)",
+        "Blue (Acoustic Version)",
     ],
 )
 def test_non_edition_suffixes_kept(raw):
