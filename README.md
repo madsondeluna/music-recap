@@ -43,8 +43,7 @@ album_grid --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 | `--user` | Apple Music username for the header, stored in `~/.album_grid/config.json` | last value |
 | `--artists` | number of artist avatars, `0` hides the section | `10` |
 | `--output`, `-o` | PNG path | `~/Desktop/<prefix>_<end date>.png` |
-| `--layout` | glass: `full` (one card), `split` (`<name>_artists.png` and `<name>_albums.png`, same header) | `full` |
-| `--photos` | also import the PNG(s) into Photos | off |
+| `--photos` | also import the PNG into Photos | off |
 | `--snapshot`, `--no-snapshot` | record a snapshot first when the period ends now | on |
 | `--partial` | rank the closest snapshot pair even when it misses the period edges | off |
 

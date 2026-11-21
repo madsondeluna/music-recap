@@ -334,23 +334,8 @@ def format_title_size(u: float) -> int:
     return int(68 * u)
 
 
-SECTIONS = ("artists", "albums")
-
-
-def build_summary(
-    s: Summary,
-    cols: int,
-    rows: int,
-    tile: int,
-    theme: Theme,
-    labels: bool = True,
-    sections: tuple[str, ...] = SECTIONS,
-) -> Image.Image:
-    """Cartao com cabecalho e as secoes pedidas, na ordem artistas, albuns.
-
-    sections=("artists",) ou ("albums",) gera as imagens separadas do
-    --layout split, com o mesmo cabecalho.
-    """
+def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, labels: bool = True) -> Image.Image:
+    """Cartao unico: cabecalho, artistas e albuns."""
     u = tile / 300
     pad, gap = int(56 * u), int(22 * u)
     W = 2 * pad + cols * tile + (cols - 1) * gap
@@ -372,12 +357,11 @@ def build_summary(
     section_f = sf(int(38 * u), 720)
     section_h = int(70 * u)
     av = int(tile * 0.8)
-    n_art = len(s.artists) if "artists" in sections else 0
-    show_albums = "albums" in sections
+    n_art = len(s.artists)
     art_rows = (n_art + cols - 1) // cols
     art_row_h = int(av + 18 * u + 34 * u)
     artists_h = (section_h + art_rows * art_row_h + (art_rows - 1) * gap) if n_art else 0
-    grid_h = (section_h + rows * tile + (rows - 1) * gap) if show_albums else 0
+    grid_h = section_h + rows * tile + (rows - 1) * gap
     body = [h for h in (artists_h, grid_h) if h]
     H = int(pad + header_h + gap * 2 + sum(body) + gap * 2 * (len(body) - 1) + pad)
 
@@ -429,8 +413,6 @@ def build_summary(
         y += art_rows * art_row_h + (art_rows - 1) * gap + gap * 2
 
     # Albuns
-    if not show_albums:
-        return canvas.convert("RGB")
     draw_text(canvas, (pad, y + section_h - 22 * u), "Top Albums", section_f, theme.label, "ls")
     y += section_h
     radius = 0.055 * tile

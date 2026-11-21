@@ -160,9 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="number of artist avatars in glass style, 0 to hide (default 10)")
     p.add_argument("--output", "-o", metavar="PATH",
                    help="PNG path (default ~/Desktop/<week|month|...>_summary_<date>.png)")
-    p.add_argument("--layout", choices=("full", "split"), default="full",
-                   help="glass: one full card, or split into _artists and _albums images (default full)")
-    p.add_argument("--photos", action="store_true", help="also import the PNG(s) into Photos")
+    p.add_argument("--photos", action="store_true", help="also import the PNG into Photos")
     p.add_argument("--partial", action="store_true",
                    help="rank the closest snapshot pair even if it misses the period edges")
     p.add_argument("--snapshot", action=argparse.BooleanOptionalAction, default=True,
@@ -288,34 +286,18 @@ def cmd_grid(argv: list[str]) -> int:
             artist_count=len(artists),
             genres=top_genres(records, 5),
         )
-        if args.layout == "split":
-            images = {
-                f"_{sec}": glass.build_summary(summary, cols, rows, args.tile, theme, args.labels, (sec,))
-                for sec in glass.SECTIONS
-                if sec != "artists" or top_art
-            }
-        else:
-            images = {"": glass.build_summary(summary, cols, rows, args.tile, theme, args.labels)}
+        image = glass.build_summary(summary, cols, rows, args.tile, theme, args.labels)
 
-    if args.style == "plain":
-        images = {"": image}
-    base = Path(args.output).expanduser() if args.output else Path.home() / "Desktop" / f"{stem}.png"
-    base.parent.mkdir(parents=True, exist_ok=True)
-    written = []
-    for suffix, img in images.items():
-        out = base.with_name(f"{base.stem}{suffix}{base.suffix or '.png'}")
-        img.save(out, "PNG", optimize=True)
-        written.append((out.resolve(), img.size))
+    out = Path(args.output).expanduser() if args.output else Path.home() / "Desktop" / f"{stem}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    image.save(out, "PNG", optimize=True)
 
     print_table(top, [c.source for c in covers], args.metric)
-    print()
-    for path, (w, h) in written:
-        print(f"{path}  ({w}x{h})")
+    print(f"\n{out.resolve()}  ({image.width}x{image.height})")
     if args.photos:
         try:
-            for path, _ in written:
-                import_to_photos(path)
-            print(f"imported {len(written)} image(s) into Photos", file=sys.stderr)
+            import_to_photos(out.resolve())
+            print("imported into Photos", file=sys.stderr)
         except music.MusicError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
