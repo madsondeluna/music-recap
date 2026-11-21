@@ -157,10 +157,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--user", metavar="NAME",
                    help="Apple Music username shown in the header; remembered")
     p.add_argument("--artists", type=int, metavar="N",
-                   help="number of artist avatars in glass style, 0 to hide (default: grid columns)")
+                   help="number of artist avatars in glass style, 0 to hide (default 10)")
     p.add_argument("--output", "-o", metavar="PATH",
                    help="PNG path (default ~/Desktop/<week|month|...>_summary_<date>.png)")
-    p.add_argument("--photos", action="store_true", help="also import the PNG into Photos")
+    p.add_argument("--layout", choices=("full", "split"), default="full",
+                   help="glass: one full card, or split into _artists and _albums images (default full)")
+    p.add_argument("--photos", action="store_true", help="also import the PNG(s) into Photos")
     p.add_argument("--partial", action="store_true",
                    help="rank the closest snapshot pair even if it misses the period edges")
     p.add_argument("--snapshot", action=argparse.BooleanOptionalAction, default=True,
@@ -263,7 +265,7 @@ def cmd_grid(argv: list[str]) -> int:
             save_config(cfg)
         theme = glass.THEMES[system_theme() if args.theme == "auto" else args.theme]
         artists = aggregate_artists(records)
-        n_art = cols if args.artists is None else max(0, args.artists)
+        n_art = 10 if args.artists is None else max(0, args.artists)
         top_art = artists[:n_art]
         images = ArtistImageFetcher(artists_dir()).fetch_all([a.name for a in top_art])
         # Sem foto do artista: capa do album mais ouvido dele, ja em cache.
@@ -286,19 +288,34 @@ def cmd_grid(argv: list[str]) -> int:
             artist_count=len(artists),
             genres=top_genres(records, 5),
         )
-        image = glass.build_summary(summary, cols, rows, args.tile, theme, args.labels)
+        if args.layout == "split":
+            images = {
+                f"_{sec}": glass.build_summary(summary, cols, rows, args.tile, theme, args.labels, (sec,))
+                for sec in glass.SECTIONS
+                if sec != "artists" or top_art
+            }
+        else:
+            images = {"": glass.build_summary(summary, cols, rows, args.tile, theme, args.labels)}
 
-    default = Path.home() / "Desktop" / f"{stem}.png"
-    out = Path(args.output).expanduser() if args.output else default
-    out.parent.mkdir(parents=True, exist_ok=True)
-    image.save(out, "PNG", optimize=True)
+    if args.style == "plain":
+        images = {"": image}
+    base = Path(args.output).expanduser() if args.output else Path.home() / "Desktop" / f"{stem}.png"
+    base.parent.mkdir(parents=True, exist_ok=True)
+    written = []
+    for suffix, img in images.items():
+        out = base.with_name(f"{base.stem}{suffix}{base.suffix or '.png'}")
+        img.save(out, "PNG", optimize=True)
+        written.append((out.resolve(), img.size))
 
     print_table(top, [c.source for c in covers], args.metric)
-    print(f"\n{out.resolve()}  ({image.width}x{image.height})")
+    print()
+    for path, (w, h) in written:
+        print(f"{path}  ({w}x{h})")
     if args.photos:
         try:
-            import_to_photos(out.resolve())
-            print("imported into Photos", file=sys.stderr)
+            for path, _ in written:
+                import_to_photos(path)
+            print(f"imported {len(written)} image(s) into Photos", file=sys.stderr)
         except music.MusicError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1

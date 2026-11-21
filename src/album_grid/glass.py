@@ -98,13 +98,48 @@ def draw_text(canvas: Image.Image, xy, text: str, font, fill, anchor: str = "la"
 def rounded_mask(w: int, h: int, r: float) -> Image.Image:
     big = Image.new("L", (w * SS, h * SS), 0)
     ImageDraw.Draw(big).rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), r * SS, fill=255)
-    return big.resize((w, h), Image.LANCZOS)
+    mask = big.resize((w, h), Image.LANCZOS)
+    # O raio fica guardado na mascara para desenhar aneis concentricos.
+    mask.info["radius"] = r
+    return mask
 
 
 def circle_mask(d: int) -> Image.Image:
-    big = Image.new("L", (d * SS, d * SS), 0)
-    ImageDraw.Draw(big).ellipse((0, 0, d * SS - 1, d * SS - 1), fill=255)
-    return big.resize((d, d), Image.LANCZOS)
+    # Circulo e um quadrado com raio igual a metade do lado: a mesma
+    # geometria serve para bordas e brilhos.
+    return rounded_mask(d, d, d / 2)
+
+
+def ring(mask: Image.Image, width: float) -> Image.Image:
+    """Anel concentrico de espessura constante junto a borda da forma.
+
+    Erodir a mascara com MinFilter usa nucleo quadrado e engrossa o anel
+    nas curvas (meia-lua visivel nos cantos); aqui o contorno interno e um
+    retangulo arredondado recuado com raio r - width, desenhado em
+    supersampling.
+    """
+    w, h = mask.size
+    r = mask.info.get("radius", min(w, h) / 2)
+    big = Image.new("L", (w * SS, h * SS), 0)
+    d = ImageDraw.Draw(big)
+    d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), r * SS, fill=255)
+    k = width * SS
+    d.rounded_rectangle((k, k, w * SS - 1 - k, h * SS - 1 - k), max(0.0, r - width) * SS, fill=0)
+    return big.resize((w, h), Image.LANCZOS)
+
+
+@lru_cache(maxsize=4)
+def _light_field(strength: float) -> Image.Image:
+    # Luz vinda do canto superior esquerdo: forte nessa borda, some no
+    # meio e devolve um reflexo fraco no canto oposto.
+    n = 64
+    field = Image.new("L", (n, n))
+    for y in range(n):
+        for x in range(n):
+            t = (x + y) / (2 * (n - 1))
+            v = 1.0 - t / 0.42 if t < 0.42 else (0.2 * (t - 0.72) / 0.28 if t > 0.72 else 0.0)
+            field.putpixel((x, y), int(255 * max(0.0, v) * strength))
+    return field
 
 
 def drop_shadow(canvas: Image.Image, box, mask: Image.Image, blur: float, alpha: int, dy: float) -> None:
@@ -119,18 +154,9 @@ def drop_shadow(canvas: Image.Image, box, mask: Image.Image, blur: float, alpha:
 
 
 def rim(mask: Image.Image, width: float, theme: Theme) -> Image.Image:
-    """Brilho especular da borda: forte em cima, some no meio e volta
-    fraco embaixo, como luz atravessando uma lamina curva."""
-    w, h = mask.size
-    inner = mask.filter(ImageFilter.MinFilter(max(3, int(width) * 2 + 1)))
-    edge = ImageChops.subtract(mask, inner)
-    grad = Image.new("L", (1, 256))
-    for y in range(256):
-        t = y / 255
-        v = 1.0 - 2.6 * t if t < 0.4 else 0.35 * (t - 0.4) / 0.6
-        grad.putpixel((0, y), int(255 * max(0.0, v) * theme.rim))
-    grad = grad.resize((w, h), Image.BILINEAR)
-    return ImageChops.multiply(edge, grad)
+    """Brilho especular da borda, com espessura constante e luz diagonal."""
+    light = _light_field(theme.rim).resize(mask.size, Image.BILINEAR)
+    return ImageChops.multiply(ring(mask, width), light)
 
 
 def glass(
@@ -162,8 +188,7 @@ def glass(
         region = Image.blend(region, Image.new("RGB", (w, h), (0, 0, 0)), darken)
     canvas.paste(region, (x0, y0), mask)
     # Brilho interno difuso: da espessura ao vidro.
-    glow = ImageChops.subtract(mask, mask.filter(ImageFilter.MinFilter(max(3, int(10 * u) | 1))))
-    glow = glow.filter(ImageFilter.GaussianBlur(4 * u)).point(lambda v: v * 40 // 255)
+    glow = ring(mask, 8 * u).filter(ImageFilter.GaussianBlur(4 * u)).point(lambda v: v * 34 // 255)
     glow = ImageChops.multiply(glow, mask)
     white = Image.new("RGBA", (w, h), (255, 255, 255, 255))
     white.putalpha(glow)
@@ -294,8 +319,7 @@ def album_tile(stat: AlbumStat, path: Path | None, rank: int, t: int, theme: The
     maxw = t - 2 * pad
     album_f, meta_f = sf(int(21 * u), 650), sf(int(18 * u), 450)
     draw_text(tile, (pad, t - pad - 24 * u), fit(stat.album, album_f, maxw), album_f, (255, 255, 255, 255), "ls")
-    meta = f"{stat.artist} · {stat.plays:,} plays"
-    draw_text(tile, (pad, t - pad), fit(meta, meta_f, maxw), meta_f, (255, 255, 255, 200), "ls")
+    draw_text(tile, (pad, t - pad), fit(stat.artist, meta_f, maxw), meta_f, (255, 255, 255, 200), "ls")
     # Selo de posicao em vidro liquido, com lente.
     d = int(46 * u)
     glass(tile, (pad * 0.75, pad * 0.75), circle_mask(d), DARK, u, blur=10, lens=0.35, shadow=True, darken=0.38)
@@ -310,7 +334,23 @@ def format_title_size(u: float) -> int:
     return int(68 * u)
 
 
-def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, labels: bool = True) -> Image.Image:
+SECTIONS = ("artists", "albums")
+
+
+def build_summary(
+    s: Summary,
+    cols: int,
+    rows: int,
+    tile: int,
+    theme: Theme,
+    labels: bool = True,
+    sections: tuple[str, ...] = SECTIONS,
+) -> Image.Image:
+    """Cartao com cabecalho e as secoes pedidas, na ordem artistas, albuns.
+
+    sections=("artists",) ou ("albums",) gera as imagens separadas do
+    --layout split, com o mesmo cabecalho.
+    """
     u = tile / 300
     pad, gap = int(56 * u), int(22 * u)
     W = 2 * pad + cols * tile + (cols - 1) * gap
@@ -319,25 +359,27 @@ def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, lab
 
     # Medidas do cabecalho antes de criar o canvas.
     user_f, title_f, period_f = sf(int(24 * u), 600), sf(format_title_size(u), 760), sf(int(28 * u), 500)
-    label_f, chip_f = sf(int(21 * u), 600), sf(int(22 * u), 590)
-    stats = [f"{s.total_plays:,} plays", f"{s.album_count:,} albums", f"{s.artist_count:,} artists"]
+    chip_f = sf(int(22 * u), 590)
+    stats = [f"{s.album_count:,} albums", f"{s.artist_count:,} artists"]
     stat_rows = chip_rows(stats, chip_f, u, inner - 2 * cpad)
     genre_rows = chip_rows([f"{g}  {p:.0%}" for g, p in s.genres], chip_f, u, inner - 2 * cpad)
     chips_h = lambda rs: len(rs) * 50 * u + max(0, len(rs) - 1) * 12 * u
     header_h = cpad + (34 * u if s.user else 0) + 74 * u + 42 * u + 26 * u + chips_h(stat_rows)
     if genre_rows:
-        header_h += 30 * u + 32 * u + chips_h(genre_rows)
+        header_h += 12 * u + chips_h(genre_rows)
     header_h = int(header_h + cpad)
 
     section_f = sf(int(38 * u), 720)
     section_h = int(70 * u)
     av = int(tile * 0.8)
-    n_art = len(s.artists)
+    n_art = len(s.artists) if "artists" in sections else 0
+    show_albums = "albums" in sections
     art_rows = (n_art + cols - 1) // cols
-    art_row_h = int(av + 18 * u + 30 * u + 28 * u)
+    art_row_h = int(av + 18 * u + 34 * u)
     artists_h = (section_h + art_rows * art_row_h + (art_rows - 1) * gap) if n_art else 0
-    grid_h = rows * tile + (rows - 1) * gap
-    H = int(pad + header_h + gap * 2 + artists_h + (gap * 2 if n_art else 0) + section_h + grid_h + pad)
+    grid_h = (section_h + rows * tile + (rows - 1) * gap) if show_albums else 0
+    body = [h for h in (artists_h, grid_h) if h]
+    H = int(pad + header_h + gap * 2 + sum(body) + gap * 2 * (len(body) - 1) + pad)
 
     canvas = background((W, H), s.album_covers, theme)
 
@@ -355,17 +397,14 @@ def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, lab
     cy += 42 * u + 26 * u
     cy = draw_chips(canvas, stat_rows, x, cy, chip_f, theme, u)
     if genre_rows:
-        cy += 30 * u
-        draw_text(canvas, (x, cy), "Top Genres", label_f, theme.secondary)
-        cy += 32 * u
-        draw_chips(canvas, genre_rows, x, cy, chip_f, theme, u)
+        draw_chips(canvas, genre_rows, x, cy + 12 * u, chip_f, theme, u)
     y += header_h + gap * 2
 
     # Artistas
     if n_art:
         draw_text(canvas, (pad, y + section_h - 22 * u), "Top Artists", section_f, theme.label, "ls")
         y += section_h
-        name_f, meta_f = sf(int(23 * u), 620), sf(int(19 * u), 450)
+        name_f = sf(int(23 * u), 620)
         for i, (a, p) in enumerate(zip(s.artists, s.artist_images)):
             r, c = divmod(i, cols)
             cx = pad + c * (tile + gap) + tile / 2
@@ -387,10 +426,11 @@ def build_summary(s: Summary, cols: int, rows: int, tile: int, theme: Theme, lab
             canvas.alpha_composite(spec, box)
             ny = ty + av + 18 * u
             draw_text(canvas, (cx, ny), fit(a.name, name_f, tile), name_f, theme.label, "ma")
-            draw_text(canvas, (cx, ny + 30 * u), f"{a.plays:,} plays", meta_f, theme.secondary, "ma")
         y += art_rows * art_row_h + (art_rows - 1) * gap + gap * 2
 
     # Albuns
+    if not show_albums:
+        return canvas.convert("RGB")
     draw_text(canvas, (pad, y + section_h - 22 * u), "Top Albums", section_f, theme.label, "ls")
     y += section_h
     radius = 0.055 * tile

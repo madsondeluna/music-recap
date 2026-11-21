@@ -171,3 +171,16 @@ def test_build_summary_both_themes(tmp_path, theme):
     assert img.mode == "RGB"
     assert img.width == 2 * int(56 * u) + 3 * 120 + 2 * int(22 * u)
     assert img.height > 2 * 120
+
+
+def test_split_sections_have_different_heights(tmp_path):
+    cover = tmp_path / "c.img"
+    Image.new("RGB", (400, 400), (20, 90, 200)).save(cover, "PNG")
+    s = glass.Summary("Week Summary", "Nov 14 to Nov 21, 2026", None, 0,
+                      [AlbumStat("A", "B", plays=1)] * 4, [cover] * 4, 4,
+                      [ArtistStat("A", 1)] * 10, [cover] * 10, 10, [])
+    full = glass.build_summary(s, 2, 2, 90, glass.DARK)
+    arts = glass.build_summary(s, 2, 2, 90, glass.DARK, sections=("artists",))
+    albs = glass.build_summary(s, 2, 2, 90, glass.DARK, sections=("albums",))
+    assert full.width == arts.width == albs.width
+    assert arts.height < full.height and albs.height < full.height

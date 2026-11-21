@@ -36,14 +36,15 @@ album_grid --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 | `--from`, `--to` | `YYYY-MM-DD`, local time, `--to` inclusive | none |
 | `--grid` | `NxM`, columns x rows, 1 to 30 each | `5x5` |
 | `--tile` | side of each cover in px, 50 to 2000 | `300` |
-| `--labels`, `--no-labels` | glass: rank, album, artist and plays on each cover; plain: artist name, top left | on |
+| `--labels`, `--no-labels` | glass: rank, album and artist on each cover; plain: artist name, top left | on |
 | `--metric` | `plays`, `tracks` (distinct tracks played) | `plays` |
 | `--style` | `glass` (summary card), `plain` (borderless grid) | `glass` |
 | `--theme` | `auto` (follows macOS appearance), `dark`, `light` | `auto` |
 | `--user` | Apple Music username for the header, stored in `~/.album_grid/config.json` | last value |
-| `--artists` | number of artist avatars, `0` hides the section | grid columns |
+| `--artists` | number of artist avatars, `0` hides the section | `10` |
 | `--output`, `-o` | PNG path | `~/Desktop/<prefix>_<end date>.png` |
-| `--photos` | also import the PNG into Photos | off |
+| `--layout` | glass: `full` (one card), `split` (`<name>_artists.png` and `<name>_albums.png`, same header) | `full` |
+| `--photos` | also import the PNG(s) into Photos | off |
 | `--snapshot`, `--no-snapshot` | record a snapshot first when the period ends now | on |
 | `--partial` | rank the closest snapshot pair even when it misses the period edges | off |
 
@@ -106,7 +107,7 @@ Caches: `~/.album_grid/covers/<sha1(artist\0album)>.img` and `~/.album_grid/arti
 
 | Style | Composition |
 | :--- | :--- |
-| `glass` | blurred top covers as background fading into the theme base colour; glass header (username, title, period, play, album and artist counts, top genres); circular artist avatars; album covers with rounded corners, drop shadow, progressive blur and fade under the text, glass rank badge; empty cells as glass placeholders |
+| `glass` | blurred top covers as background fading into the theme base colour; glass header (username, title, period, album and artist counts, top genre chips); play counts appear only in the terminal table; circular artist avatars; album covers with rounded corners, drop shadow, progressive blur and fade under the text, glass rank badge; empty cells as glass placeholders |
 | `plain` | centre crop to square, LANCZOS resize, no margins; cells beyond the number of albums are black |
 
 Both fill left to right and top to bottom in rank order. Scale follows `--tile`: a 5x5 glass card at 300 px is 1700 px wide. Glass uses SF Pro (`/System/Library/Fonts/SFNS.ttf`). Theme colours follow the Apple system palette: label `#1d1d1f` or white, secondary label at 60 % opacity, base `#f5f5f7` or black.
