@@ -1,4 +1,4 @@
-"""Ponto de entrada: music_recap [opcoes] e music_recap snapshot."""
+"""Ponto de entrada: music-recap [opcoes] e music-recap snapshot."""
 
 from __future__ import annotations
 
@@ -133,9 +133,9 @@ def parse_tile(value: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="music_recap",
+        prog="music-recap",
         description="Cover collage of your most played Apple Music albums.",
-        epilog="Subcommand: 'music_recap snapshot' records the current play counts.",
+        epilog="Subcommand: 'music-recap snapshot' records the current play counts.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--range", dest="range_str", metavar="RANGE",
@@ -170,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def build_snapshot_parser() -> argparse.ArgumentParser:
     return argparse.ArgumentParser(
-        prog="music_recap snapshot",
+        prog="music-recap snapshot",
         description=f"Write the Music.app play counts to {snapshots_dir()}/snapshot_<time>.tsv",
     )
 

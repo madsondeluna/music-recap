@@ -112,7 +112,7 @@ def test_records_for_range_single_snapshot_message(tmp_path):
     write(tmp_path, datetime(2026, 1, 1, tzinfo=TZ), [row("a", 1)])
     with pytest.raises(music.NotEnoughSnapshots) as exc:
         music.records_for_range(tmp_path, datetime(2026, 1, 1, tzinfo=TZ), datetime(2026, 1, 8, tzinfo=TZ))
-    assert "music_recap snapshot" in str(exc.value)
+    assert "music-recap snapshot" in str(exc.value)
 
 
 def test_list_snapshots_ignores_foreign_files(tmp_path):

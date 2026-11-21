@@ -1,10 +1,10 @@
-# music_recap
+# music-recap
 
 Madson A. de Luna-Aragão
 Programa Interunidades de Pós-Graduação em Bioinformática, Universidade Federal de Minas Gerais (UFMG), Brasil
 Centre National de la Recherche Scientifique (CNRS), Institut de Biologie et Chimie des Protéines (IBCP), Lyon, França
 [madsondeluna@gmail.com](mailto:madsondeluna@gmail.com) · [madsondeluna.com](https://madsondeluna.com) · [GitHub](https://github.com/madsondeluna) · [LinkedIn](https://www.linkedin.com/in/madsonaragao/)
-Source: [github.com/madsondeluna/music_recap](https://github.com/madsondeluna/music_recap)
+Source: [github.com/madsondeluna/music-recap](https://github.com/madsondeluna/music-recap)
 
 Command line tool that builds a listening summary card from the Apple Music library (Music.app on macOS): top albums, top artists and the top genre over a chosen period, in a Liquid Glass style with dark and light themes, or as a plain borderless cover grid.
 
@@ -13,7 +13,17 @@ Command line tool that builds a listening summary card from the Apple Music libr
   <img src="docs/example_light.jpg" width="49%" alt="All-time summary card, light theme">
 </p>
 
-Not affiliated with Apple. Reads the local Music.app library through AppleScript; images come from the public iTunes Search API and music.apple.com pages.
+## Apple Music gap
+
+| Service | Listening history for recap tools |
+| :--- | :--- |
+| Spotify | Web API, user OAuth, top artists and tracks per period |
+| Last.fm | public API, full scrobble history, no key cost |
+| Apple Music | no built-in Last.fm scrobbling; the Apple Music API history endpoints need a MusicKit developer token (paid Apple Developer Program) plus a user token |
+
+Recap and cover grid generators therefore target Spotify or Last.fm. music-recap reads the local Music.app library instead (play counts, last played date, genre), with no account, token or scrobbler.
+
+Not affiliated with Apple. Images come from the public iTunes Search API and music.apple.com pages.
 
 ## Requirements
 
@@ -27,21 +37,21 @@ Not affiliated with Apple. Reads the local Music.app library through AppleScript
 ## Install
 
 ```sh
-git clone https://github.com/madsondeluna/music_recap.git && cd music_recap
+git clone https://github.com/madsondeluna/music-recap.git && cd music-recap
 python3.11 -m venv .venv
 .venv/bin/pip install -e '.[test]'
-ln -sf "$PWD/.venv/bin/music_recap" ~/.local/bin/music_recap   # any directory on PATH
+ln -sf "$PWD/.venv/bin/music-recap" ~/.local/bin/music-recap   # any directory on PATH
 ```
 
 ## Usage
 
 ```sh
-music_recap snapshot                          # record current play counts
-music_recap --range 7d --grid 5x5             # ~/Desktop/week_summary_<date>.png
-music_recap --range 1m --user name --photos   # ~/Desktop/month_summary_<date>.png, also into Photos
-music_recap --range all --theme light --artists 10
-music_recap --range all --style plain --grid 4x4 --no-labels
-music_recap --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
+music-recap snapshot                          # record current play counts
+music-recap --range 7d --grid 5x5             # ~/Desktop/week_summary_<date>.png
+music-recap --range 1m --user name --photos   # ~/Desktop/month_summary_<date>.png, also into Photos
+music-recap --range all --theme light --artists 10
+music-recap --range all --style plain --grid 4x4 --no-labels
+music-recap --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 ```
 
 | Option | Values | Default |
@@ -86,7 +96,7 @@ Music.app exposes only the cumulative `played count` and the last `played date` 
 | `--range all` | cumulative counts of the latest snapshot; one snapshot is enough |
 | Fewer than 2 snapshots | error with instructions |
 
-Exact play counts over the last N days need a snapshot from N days ago; until then the fallback applies. Run `music_recap snapshot` daily (launchd or cron) to keep any period available.
+Exact play counts over the last N days need a snapshot from N days ago; until then the fallback applies. Run `music-recap snapshot` daily (launchd or cron) to keep any period available.
 
 ## Aggregation
 
