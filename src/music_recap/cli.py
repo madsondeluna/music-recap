@@ -146,12 +146,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="columns x rows (default 5x5)")
     p.add_argument("--tile", type=parse_tile, default=300, metavar="PX",
                    help="side of each cover in px (default 300)")
-    p.add_argument("--labels", action=argparse.BooleanOptionalAction, default=True,
-                   help="artist name in the top left corner (default on)")
+    p.add_argument("--labels", action=argparse.BooleanOptionalAction, default=False,
+                   help="glass: rank, album and artist on each cover; plain: artist name, top left (default off)")
     p.add_argument("--metric", choices=METRICS, default="plays",
                    help="plays or distinct tracks (default plays)")
-    p.add_argument("--style", choices=("glass", "plain"), default="glass",
-                   help="glass: summary card; plain: borderless cover grid (default glass)")
+    p.add_argument("--style", choices=("glass", "plain"), default="plain",
+                   help="plain: borderless cover grid in rank order; glass: summary card (default plain)")
     p.add_argument("--theme", choices=("auto", "dark", "light"), default="auto",
                    help="glass colours; auto follows macOS (default auto)")
     p.add_argument("--user", metavar="NAME",

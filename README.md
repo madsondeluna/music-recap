@@ -1,6 +1,6 @@
 # music-recap
 
-Command line tool that builds a listening summary card from the Apple Music library (Music.app on macOS): top albums, top artists and the top genre over a chosen period, in a Liquid Glass style with dark and light themes, or as a plain borderless cover grid.
+Command line tool that builds an image of the top albums from the Apple Music library (Music.app on macOS) over a chosen period: by default a borderless grid of covers in rank order, with no text; with `--style glass`, a summary card with top albums, top artists and the top genre in a Liquid Glass style with dark and light themes.
 
 <p align="center">
   <img src="docs/example_dark.jpg" width="49%" alt="All-time summary card, dark theme">
@@ -42,9 +42,9 @@ ln -sf "$PWD/.venv/bin/music-recap" ~/.local/bin/music-recap   # any directory o
 ```sh
 music-recap snapshot                          # record current play counts
 music-recap --range 7d --grid 5x5             # ~/Desktop/week_summary_<date>.png
-music-recap --range 1m --user name --photos   # ~/Desktop/month_summary_<date>.png, also into Photos
-music-recap --range all --theme light --artists 10
-music-recap --range all --style plain --grid 4x4 --no-labels
+music-recap --range 1m --photos               # ~/Desktop/month_summary_<date>.png, also into Photos
+music-recap --range all --style glass --labels --theme light --user name
+music-recap --range all --grid 4x4 --labels
 music-recap --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 ```
 
@@ -54,9 +54,9 @@ music-recap --from 2026-11-01 --to 2026-11-30 --metric tracks -o november.png
 | `--from`, `--to` | `YYYY-MM-DD`, local time, `--to` inclusive | none |
 | `--grid` | `NxM`, columns x rows, 1 to 30 each | `5x5` |
 | `--tile` | side of each cover in px, 50 to 2000 | `300` |
-| `--labels`, `--no-labels` | glass: rank, album and artist on each cover; plain: artist name, top left | on |
+| `--labels`, `--no-labels` | glass: rank, album and artist on each cover; plain: artist name, top left | off |
 | `--metric` | `plays`, `tracks` (distinct tracks played) | `plays` |
-| `--style` | `glass` (summary card), `plain` (borderless grid) | `glass` |
+| `--style` | `plain` (borderless cover grid, rank order left to right, top to bottom), `glass` (summary card) | `plain` |
 | `--theme` | `auto` (follows macOS appearance), `dark`, `light` | `auto` |
 | `--user` | Apple Music username for the header, stored in `~/.music_recap/config.json` | last value |
 | `--artists` | number of artist avatars, `0` hides the section | `10` |
