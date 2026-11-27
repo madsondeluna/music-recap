@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import re
@@ -11,7 +12,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, glass, music
+from . import __version__, glass, music, scrobble
 from .aggregate import METRICS, AlbumStat, aggregate, aggregate_artists, top_genres
 from .artists import ArtistImageFetcher
 from .covers import CoverFetcher, cache_key
@@ -135,7 +136,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="music-recap",
         description="Cover collage of your most played Apple Music albums.",
-        epilog="Subcommand: 'music-recap snapshot' records the current play counts.",
+        epilog="Subcommands: 'music-recap snapshot' records the current play counts; "
+        "'music-recap scrobble' sends new plays to Last.fm; 'music-recap lastfm-login' connects an account.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--range", dest="range_str", metavar="RANGE",
@@ -165,6 +167,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="rank the closest snapshot pair even if it misses the period edges")
     p.add_argument("--snapshot", action=argparse.BooleanOptionalAction, default=True,
                    help="record a snapshot first when the period ends now (default on)")
+    p.add_argument("--scrobble", action=argparse.BooleanOptionalAction, default=None,
+                   help="send plays not yet on Last.fm after the snapshot (default on once logged in)")
+    p.add_argument("--scrobble-max", type=int, default=scrobble.DEFAULT_MAX, metavar="N",
+                   help=f"refuse to send more than N scrobbles in one run (default {scrobble.DEFAULT_MAX})")
     return p
 
 
@@ -173,6 +179,76 @@ def build_snapshot_parser() -> argparse.ArgumentParser:
         prog="music-recap snapshot",
         description=f"Write the Music.app play counts to {snapshots_dir()}/snapshot_<time>.tsv",
     )
+
+
+def _scrobble(dry_run: bool, max_scrobbles: int) -> int:
+    try:
+        scrobble.run(home_dir(), snapshots_dir(), dry_run=dry_run, max_scrobbles=max_scrobbles)
+    except scrobble.ScrobbleError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_scrobble(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(
+        prog="music-recap scrobble",
+        description="Record a snapshot and send the plays not yet on Last.fm (last 14 days).",
+    )
+    p.add_argument("--dry-run", action="store_true", help="list what would be sent, send nothing")
+    p.add_argument("--max", type=int, default=scrobble.DEFAULT_MAX, metavar="N",
+                   help=f"refuse to send more than N scrobbles (default {scrobble.DEFAULT_MAX})")
+    p.add_argument("--snapshot", action=argparse.BooleanOptionalAction, default=True,
+                   help="record a snapshot first (default on)")
+    args = p.parse_args(argv)
+    if args.snapshot:
+        try:
+            path = music.write_snapshot(music.read_library(), snapshots_dir())
+            print(f"snapshot written: {path}", file=sys.stderr)
+        except music.MusicError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    return _scrobble(args.dry_run, args.max)
+
+
+def cmd_login(argv: list[str]) -> int:
+    argparse.ArgumentParser(
+        prog="music-recap lastfm-login",
+        description="Connect a Last.fm account. Needs an API key and shared secret from "
+        "https://www.last.fm/api/account/create; both and the session key go to the macOS Keychain.",
+    ).parse_args(argv)
+    if not sys.stdin.isatty():
+        print("error: run lastfm-login in a terminal", file=sys.stderr)
+        return 2
+    key = getpass.getpass("Last.fm API key: ").strip()
+    secret = getpass.getpass("Last.fm shared secret: ").strip()
+    if not key or not secret:
+        print("error: API key and shared secret are required", file=sys.stderr)
+        return 2
+    client = scrobble.LastFm(scrobble.Credentials(key, secret))
+    try:
+        token = client.call("auth.getToken", {})["token"]
+        url = f"{scrobble.AUTH_URL}?api_key={key}&token={token}"
+        print(f"Allow access in the browser: {url}")
+        subprocess.run(["open", url], check=False)
+        while True:
+            input("Press Enter after allowing access... ")
+            try:
+                session = client.call("auth.getSession", {"token": token})["session"]
+                break
+            except scrobble.ScrobbleError as exc:
+                if "error 14" not in str(exc):
+                    raise
+                print("not authorized yet")
+        scrobble.store_credentials(scrobble.Credentials(key, secret, session["key"], session.get("name", "")))
+    except (scrobble.ScrobbleError, KeyError) as exc:
+        print(f"error: login failed: {exc}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\ncancelled", file=sys.stderr)
+        return 130
+    print(f"logged in to Last.fm as {session.get('name', '?')}; credentials stored in the Keychain")
+    return 0
 
 
 def cmd_snapshot(argv: list[str]) -> int:
@@ -220,12 +296,24 @@ def cmd_grid(argv: list[str]) -> int:
     # diff passa a ser o estado atual da biblioteca, e cada execucao deixa
     # um ponto a mais no historico.
     ends_now = abs((datetime.now().astimezone() - trange.end).total_seconds()) < 60
+    snapped = False
     if args.snapshot and ends_now:
         try:
             path = music.write_snapshot(music.read_library(), snapshots_dir())
             print(f"snapshot written: {path}", file=sys.stderr)
+            snapped = True
         except music.MusicError as exc:
             print(f"warning: could not take a snapshot: {exc}", file=sys.stderr)
+
+    # Envio ao Last.fm antes do ranking: um erro no cartao nao impede o
+    # envio, e uma falha no envio so avisa, sem impedir o cartao.
+    want = args.scrobble if args.scrobble is not None else scrobble.load_credentials() is not None
+    if want and snapped:
+        if _scrobble(False, args.scrobble_max) != 0:
+            print("warning: Last.fm sending failed; the summary continues", file=sys.stderr)
+    elif want:
+        print("lastfm: skipped, no fresh snapshot in this run (period does not end now, "
+              "or --no-snapshot)", file=sys.stderr)
 
     try:
         records, note, exact = music.records_for_range(
@@ -313,6 +401,10 @@ def main(argv: list[str] | None = None) -> int:
     # direto no nivel superior, sem subcomando.
     if argv and argv[0] == "snapshot":
         return cmd_snapshot(argv[1:])
+    if argv and argv[0] == "scrobble":
+        return cmd_scrobble(argv[1:])
+    if argv and argv[0] == "lastfm-login":
+        return cmd_login(argv[1:])
     return cmd_grid(argv)
 
 

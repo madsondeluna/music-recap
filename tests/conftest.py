@@ -30,6 +30,13 @@ class FakeSession:
             raise item
         return item
 
+    def post(self, url, data=None, timeout=None):
+        self.calls.append((url, dict(data or {})))
+        item = self.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
 
 @pytest.fixture
 def fake_session():
@@ -57,3 +64,12 @@ def no_rate_limit(monkeypatch):
     from music_recap import itunes
 
     monkeypatch.setattr(itunes.LIMITER, "min_interval", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def no_keychain(monkeypatch):
+    # Nenhum teste le credenciais reais do Last.fm.
+    from music_recap import scrobble
+
+    monkeypatch.setattr(scrobble, "_keychain_get", lambda account: None)
+    monkeypatch.setattr(scrobble, "_keychain_set", lambda account, value: None)
